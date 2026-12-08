@@ -761,7 +761,6 @@ export default function App() {
               <div className="top-actions-utils">
               <IconButton label={gt('导入字体')} onClick={() => fontFileRef.current?.click()}><Upload /></IconButton>
               <IconButton label={gt('导出字体')} onClick={openExport} disabled={exporting}><Download /></IconButton>
-              <IconButton label={gt('撤销')} onClick={undo}><Undo2 /></IconButton>
               <LocaleControl />
               <ThemeControl />
               <BackgroundControl />
@@ -816,6 +815,7 @@ export default function App() {
           <label className="inline-check gap-2">
             <Checkbox checked={state.showBounds} onCheckedChange={v => store.setShowBounds(v === true)} />{gt('显示边界')}
           </label>
+          <IconButton label={gt('撤销')} onClick={undo}><Undo2 /></IconButton>
           <Button type="button" variant="outline" size="sm" onClick={() => renderPreview()}><RefreshCw />{gt('刷新预览')}</Button>
           <label className="inline-check gap-2">
             <Switch checked={state.notifyOn} onCheckedChange={store.setNotifyOn} />{gt('通知')}
