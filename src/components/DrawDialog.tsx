@@ -1,3 +1,4 @@
+import { gt } from '@/i18n'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -86,24 +87,24 @@ export default function DrawDialog({ open, onClose, onConfirm }: {
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) onClose() }}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader><DialogTitle>画板</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{gt('画板')}</DialogTitle></DialogHeader>
         <div className="tool-row mt-4">
-          <label className="tool-field">颜色 <input type="color" className="color-input" value={color} onChange={e => setColor(e.target.value)} /></label>
-          <label className="tool-field">粗细 <span className="slider-wrap"><Slider min={1} max={40} value={[size]} onValueChange={v => setSize(v[0])} /></span><span className="tool-value">{size}</span></label>
-          <label className="tool-field">画布宽 <Input type="number" className="h-8 w-20" min={32} max={800} value={String(width)} onChange={e => setWidth(Number(e.target.value))} /></label>
-          <label className="tool-field">画布高 <Input type="number" className="h-8 w-20" min={32} max={800} value={String(height)} onChange={e => setHeight(Number(e.target.value))} /></label>
-          <Button type="button" size="sm" variant="outline" onClick={resize}><Settings2 />调整</Button>
+          <label className="tool-field">{gt('颜色')} <input type="color" className="color-input" value={color} onChange={e => setColor(e.target.value)} /></label>
+          <label className="tool-field">{gt('粗细')} <span className="slider-wrap"><Slider min={1} max={40} value={[size]} onValueChange={v => setSize(v[0])} /></span><span className="tool-value">{size}</span></label>
+          <label className="tool-field">{gt('画布宽')} <Input type="number" className="h-8 w-20" min={32} max={800} value={String(width)} onChange={e => setWidth(Number(e.target.value))} /></label>
+          <label className="tool-field">{gt('画布高')} <Input type="number" className="h-8 w-20" min={32} max={800} value={String(height)} onChange={e => setHeight(Number(e.target.value))} /></label>
+          <Button type="button" size="sm" variant="outline" onClick={resize}><Settings2 />{gt('调整')}</Button>
           <Button type="button" size="sm" variant="outline" onClick={() => {
             const ctx = context()
             if (ctx && history.current.length) ctx.putImageData(history.current.pop()!, 0, 0)
-          }}><Undo2 />撤销</Button>
+          }}><Undo2 />{gt('撤销')}</Button>
           <Button type="button" size="sm" variant="outline" onClick={() => {
             const ctx = context()
             if (!ctx) return
             history.current.push(ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height))
             ctx.fillStyle = '#fff'
             ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-          }}><Eraser />清空</Button>
+          }}><Eraser />{gt('清空')}</Button>
         </div>
         <div className="editor-canvas-wrap mt-3">
           <canvas
@@ -117,12 +118,12 @@ export default function DrawDialog({ open, onClose, onConfirm }: {
           />
         </div>
         <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={onClose}><X />取消</Button>
+          <Button type="button" size="sm" variant="outline" onClick={onClose}><X />{gt('取消')}</Button>
           <Button type="button" size="sm" onClick={() => {
             const canvas = canvasRef.current
             if (canvas) onConfirm(canvas.toDataURL('image/png'))
             onClose()
-          }}><Check />确定</Button>
+          }}><Check />{gt('确定')}</Button>
         </div>
       </DialogContent>
     </Dialog>

@@ -1,3 +1,4 @@
+import { gt } from '@/i18n'
 /* 业务流程服务：只调用 store 和字体引擎，不碰 DOM 控件。 */
 import { store, cpOf, type FontAsset, type GlyphCommands, type Override, type Repair, type Config } from '../store'
 
@@ -49,7 +50,7 @@ export async function exportPreviewImage(comparePos: number) {
   const orig = document.getElementById('previewOrig') as HTMLCanvasElement | null
   const mod = document.getElementById('previewMod') as HTMLCanvasElement | null
   if (!orig || !mod || !orig.width || !mod.width) {
-    store.toast('预览尚未就绪，请先导入字体')
+    store.toast(gt('预览尚未就绪，请先导入字体'))
     return
   }
   try {
@@ -60,7 +61,7 @@ export async function exportPreviewImage(comparePos: number) {
     out.width = W
     out.height = H
     const ctx = out.getContext('2d')
-    if (!ctx) throw new Error('无法创建画布')
+    if (!ctx) throw new Error(gt('无法创建画布'))
 
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, W, H)
@@ -98,23 +99,23 @@ export async function exportPreviewImage(comparePos: number) {
       ctx.fillStyle = mutedFg
       ctx.fillText(text, x + padX, tagY + tagH / 2)
     }
-    drawTag('原字体', 10 * dpr)
-    const rightText = '修改后'
+    drawTag(gt('原字体'), 10 * dpr)
+    const rightText = gt('修改后')
     drawTag(rightText, W - 10 * dpr - (ctx.measureText(rightText).width + padX * 2))
 
     const blob = await new Promise<Blob | null>(resolve => out.toBlob(resolve, 'image/png'))
-    if (!blob) throw new Error('图片生成失败')
+    if (!blob) throw new Error(gt('图片生成失败'))
     const state = store.getState()
-    const base = (state.fontName || '字体').replace(/[\\/:*?"<>|]/g, '_')
-    downloadBuffer(await blob.arrayBuffer(), base + '-预览.png', 'image/png')
-    store.toast('预览图片已导出')
+    const base = (state.fontName || gt('字体')).replace(/[\\/:*?"<>|]/g, '_')
+    downloadBuffer(await blob.arrayBuffer(), base + gt('-预览.png'), 'image/png')
+    store.toast(gt('预览图片已导出'))
   } catch (error) {
-    store.toast('导出预览图片失败：' + (error instanceof Error ? error.message : String(error)))
+    store.toast(gt('导出预览图片失败：') + (error instanceof Error ? error.message : String(error)))
   }
 }
 
 function engine() {
-  if (!w.engine) throw new Error('字体引擎尚未加载')
+  if (!w.engine) throw new Error(gt('字体引擎尚未加载'))
   return w.engine
 }
 
@@ -135,7 +136,7 @@ function glyphAt(glyphs: unknown, index: number): unknown {
 }
 
 export async function parseFontFile(file: File): Promise<FontAsset> {
-  if (!w.opentype) throw new Error('opentype.js 尚未加载')
+  if (!w.opentype) throw new Error(gt('opentype.js 尚未加载'))
   const buffer = await file.arrayBuffer()
   const font = w.opentype.parse(buffer.slice(0))
   return { name: file.name.replace(/\.[^.]+$/, ''), font, buffer }
@@ -147,10 +148,10 @@ export async function importFont(file: File) {
     const font = asset.font as { glyphs?: unknown[]; names?: Record<string, { zh?: string; en?: string }> }
     const family = font.names?.fontFamily?.zh || font.names?.fontFamily?.en || asset.name
     store.setFontLoaded({ buffer: asset.buffer, font: asset.font, name: asset.name, family })
-    store.toast('字体导入成功')
+    store.toast(gt('字体导入成功'))
   } catch {
-    store.setStatus('字体解析失败')
-    store.toast('无法解析该字体文件（仅支持 TTF/OTF）')
+    store.setStatus(gt('字体解析失败'))
+    store.toast(gt('无法解析该字体文件（仅支持 TTF/OTF）'))
   }
 }
 
@@ -247,7 +248,7 @@ export async function commandsFromImage(file: File): Promise<{ commands: GlyphCo
   const dataURL = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.onerror = () => reject(new Error(gt('读取图片失败')))
     reader.readAsDataURL(file)
   })
   const svg = await traceImage(dataURL)
@@ -258,7 +259,7 @@ export async function commandsFromImage(file: File): Promise<{ commands: GlyphCo
 
 export function createSymbol(ch: string): boolean {
   const state = store.getState()
-  if (!state.originalFont) { store.toast('请先导入字体'); return false }
+  if (!state.originalFont) { store.toast(gt('请先导入字体')); return false }
   const cp = cpOf(ch)
   if (cp === null) return false
   const upm = (state.originalFont as { unitsPerEm: number }).unitsPerEm
@@ -271,19 +272,19 @@ export function createSymbol(ch: string): boolean {
     { type: 'Z' },
   ] as GlyphCommands
   const repair: Repair = {
-    id: uid(), name: '符号 ' + ch, char: ch, cp, dataURL: null,
+    id: uid(), name: gt('符号 ') + ch, char: ch, cp, dataURL: null,
     commands, advanceWidth: upm, upm,
   }
   store.addRepairs([repair])
   store.assignChar(repair.id, ch)
-  store.toast('已新增符号 ' + ch)
+  store.toast(gt('已新增符号 ') + ch)
   return true
 }
 
 export function execReplace(): number {
   const state = store.getState()
-  if (!state.originalFont) { store.toast('请先导入字体'); return 0 }
-  if (!state.replaceFonts.length) { store.toast('请先添加替换字体'); return 0 }
+  if (!state.originalFont) { store.toast(gt('请先导入字体')); return 0 }
+  if (!state.replaceFonts.length) { store.toast(gt('请先添加替换字体')); return 0 }
   const targetFont = (state.replaceTarget?.font ?? state.originalFont) as {
     unitsPerEm: number
     tables: { cmap: { glyphIndexMap: Record<string, number> } }
@@ -318,7 +319,7 @@ export function execReplace(): number {
     })
   })
   store.applyReplace(result)
-  store.toast('已替换 ' + Object.keys(result).length + ' 个字符')
+  store.toast(gt('已替换 ') + Object.keys(result).length + gt(' 个字符'))
   return Object.keys(result).length
 }
 
@@ -329,13 +330,13 @@ export function downloadTarget() {
     buffer: state.originalBuffer as ArrayBuffer,
     font: state.originalFont,
   }
-  if (!target.buffer) { store.toast('无可下载的字体'); return }
+  if (!target.buffer) { store.toast(gt('无可下载的字体')); return }
   engine().download(target.buffer, target.name + '.ttf')
 }
 
 export function execSwap(source: string = 'main') {
   const state = store.getState()
-  if (!state.originalFont) { store.toast('请先导入字体'); return }
+  if (!state.originalFont) { store.toast(gt('请先导入字体')); return }
   const rows = state.swaps.filter(row => row.from && row.to)
   const result: Record<number, Override> = {}
   const dstUpm = (state.originalFont as { unitsPerEm: number }).unitsPerEm
@@ -384,7 +385,7 @@ export function execSwap(source: string = 'main') {
 
   store.applySwap(result, rows)
   const missing = rows.length - applied
-  store.toast('已执行 ' + applied + ' 行互换' + (missing ? '，' + missing + ' 行未找到字形' : ''))
+  store.toast(gt('已执行 ') + applied + gt(' 行互换') + (missing ? '，' + missing + gt(' 行未找到字形') : ''))
 }
 
 export type ExportOptions = {
@@ -414,7 +415,7 @@ export function exportExtension(format: ExportFormat) {
 /** 各格式共用的导出入口。进度按 0..1 汇报，供通知进度条显示。 */
 export async function exportFont(options: ExportOptions, onProgress?: (value: number) => void, onNote?: (msg: string) => void) {
   const state = store.getState()
-  if (!state.originalFont) { store.toast('请先导入字体'); return }
+  if (!state.originalFont) { store.toast(gt('请先导入字体')); return }
   await new Promise<void>(resolve => window.setTimeout(resolve, 30))
   const { format } = options
   const ext = exportExtension(format)
@@ -426,7 +427,7 @@ export async function exportFont(options: ExportOptions, onProgress?: (value: nu
       engine().download(buffer, base + ext)
     } else {
       const af = w.AppleFormats
-      if (!af) throw new Error('格式引擎尚未加载')
+      if (!af) throw new Error(gt('格式引擎尚未加载'))
       // 先生成用户编辑后的静态 TTF，再按目标格式重新封装。前 30% 留给静态字体。
       const ttf = await engine().buildExportFont((done, total) => progress((total ? done / total : 0) * 0.3))
       const note = (msg: string) => onNote?.(msg)
@@ -440,8 +441,8 @@ export async function exportFont(options: ExportOptions, onProgress?: (value: nu
         const { sfui } = (await af.loadRosters()) as { sfui: unknown }
         const missing = af.missingFor(ttf, 'sfui', sfui)
         if (missing.length) {
-          const ok = window.confirm(`SFUI 需要固定字符集中的字符，这份字体缺少 ${missing.length} 个。缺少的字会显示为空白。仍要导出吗？`)
-          if (!ok) throw new Error('已取消 SFUI 导出')
+          const ok = window.confirm(gt('SFUI 需要固定字符集中的字符，这份字体缺少 ') + missing.length + gt(' 个。缺少的字会显示为空白。仍要导出吗？'))
+          if (!ok) throw new Error(gt('已取消 SFUI 导出'))
         }
         buffer = await af.buildSFUI(ttf, note)
         filename = base + ext; mime = 'font/ttf'
@@ -458,9 +459,9 @@ export async function exportFont(options: ExportOptions, onProgress?: (value: nu
       progress(1)
       downloadBuffer(buffer, filename, mime)
     }
-    store.toast('字体已导出')
+    store.toast(gt('字体已导出'))
   } catch (error) {
-    store.toast('导出失败：' + (error instanceof Error ? error.message : String(error)))
+    store.toast(gt('导出失败：') + (error instanceof Error ? error.message : String(error)))
     throw error
   }
 }
@@ -475,21 +476,21 @@ export function downloadConfig() {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = '字体编辑配置.json'
+  anchor.download = gt('字体编辑配置.json')
   document.body.appendChild(anchor)
   anchor.click()
   anchor.remove()
   window.setTimeout(() => URL.revokeObjectURL(url), 3000)
-  store.toast('配置已保存')
+  store.toast(gt('配置已保存'))
 }
 
 export async function loadConfigFile(file: File) {
   try {
     const config = JSON.parse(await file.text()) as Config
     store.loadConfig(config)
-    store.toast('配置已载入')
+    store.toast(gt('配置已载入'))
   } catch {
-    store.toast('配置文件格式错误')
+    store.toast(gt('配置文件格式错误'))
   }
 }
 

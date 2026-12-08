@@ -26,13 +26,15 @@ import {
   AlignCenter, ArrowLeftRight, ArrowRight, Check, CircleHelp, Download, Droplets,
   Ellipsis, Eraser, FileDown, FolderOpen, GripVertical, ImageDown, ImagePlus, Library, List, LoaderCircle,
   Maximize2, Minimize2, Minus, Monitor, Moon, Palette, PenLine, Pencil, Plus, RefreshCw, Replace, Save,
-  Search, SlidersHorizontal, Sun, Trash2, Type, Undo2, Upload, WandSparkles, X, ZoomIn,
+  Languages, Search, SlidersHorizontal, Sun, Trash2, Type, Undo2, Upload, WandSparkles, X, ZoomIn,
 } from 'lucide-react'
 import GlassFields from '@/GlassFields'
 import GlyphEditorDialog from '@/components/GlyphEditorDialog'
 import DrawDialog from '@/components/DrawDialog'
 import { store, cpOf, type GlyphCommands } from '@/store'
 import { useEditorState, useTheme } from '@/useStore'
+import { gt, useI18n } from '@/i18n'
+import { LOCALE_LABELS, type Locale } from '@/locales'
 import {
   commandsFromSvg, commandsFromImage, createSymbol, defaultExportBase, downloadConfig, downloadTarget,
   execReplace, execSwap, exportExtension, exportFont, exportPreviewImage, importFont, loadConfigFile, makeRepair,
@@ -41,11 +43,11 @@ import {
 } from '@/services/editorService'
 
 const EXPORT_FORMATS: { value: ExportFormat; label: string; hint: string }[] = [
-  { value: 'ttf', label: 'TTF 标准字体', hint: '普通静态 TrueType 字体，通用性最好' },
-  { value: 'vf', label: 'VF 可变字体', hint: '带连续粗细轴，可在此设置最细/最粗端点' },
-  { value: 'sfui', label: 'SFUI 系统字体', hint: '按 iOS 系统字体结构重建，用于替换系统 UI 字体' },
-  { value: 'ttc', label: 'TTC 字体合集', hint: '多字面合集，用于替换系统中文主字体' },
-  { value: 'clockttc', label: '锁屏 TTC', hint: '锁屏时钟合集，仅取数字的 0–9 与冒号' },
+  { value: 'ttf', label: gt('TTF 标准字体'), hint: gt('普通静态 TrueType 字体，通用性最好') },
+  { value: 'vf', label: gt('VF 可变字体'), hint: gt('带连续粗细轴，可在此设置最细/最粗端点') },
+  { value: 'sfui', label: gt('SFUI 系统字体'), hint: gt('按 iOS 系统字体结构重建，用于替换系统 UI 字体') },
+  { value: 'ttc', label: gt('TTC 字体合集'), hint: gt('多字面合集，用于替换系统中文主字体') },
+  { value: 'clockttc', label: gt('锁屏 TTC'), hint: gt('锁屏时钟合集，仅取数字的 0–9 与冒号') },
 ]
 
 type SymbolMode = { kind: 'create' } | { kind: 'assign'; ids: string[] } | null
@@ -74,7 +76,7 @@ function ExportProgressToast({ value }: { value: number }) {
     <div className="export-progress-toast">
       <div className="export-progress-head">
         <LoaderCircle className="animate-spin" />
-        <span>正在生成字体</span>
+        <span>{gt('正在生成字体')}</span>
         <span className="export-progress-pct">{percent}%</span>
       </div>
       <div className="export-progress-track">
@@ -281,13 +283,13 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
         <div className="window-controls" onMouseDown={e => e.stopPropagation()}>
           <Popover open={zoomOpen} onOpenChange={setZoomOpen}>
             <PopoverTrigger asChild>
-              <button type="button" className="window-control window-control-zoom" aria-label="预览缩放">
+              <button type="button" className="window-control window-control-zoom" aria-label={gt('预览缩放')}>
                 <ZoomIn /><span className="window-control-zoom-val">{zoomValue.toFixed(1)}×</span>
               </button>
             </PopoverTrigger>
             <PopoverContent className="w-56" align="end" sideOffset={6}>
               <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="font-medium">预览缩放</span>
+                <span className="font-medium">{gt('预览缩放')}</span>
                 <span className="text-muted-foreground tabular-nums">{zoomValue.toFixed(1)}×</span>
               </div>
               <Slider min={0.5} max={3} step={0.1} value={[zoomValue]}
@@ -296,11 +298,11 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
           </Popover>
           <Popover>
             <PopoverTrigger asChild>
-              <button type="button" className="window-control" aria-label="窗口透明度"><Droplets /></button>
+              <button type="button" className="window-control" aria-label={gt('窗口透明度')}><Droplets /></button>
             </PopoverTrigger>
             <PopoverContent className="w-56" align="end" sideOffset={6}>
               <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="font-medium">窗口透明度</span>
+                <span className="font-medium">{gt('窗口透明度')}</span>
                 <span className="text-muted-foreground tabular-nums">{opacity}%</span>
               </div>
               <Slider min={25} max={100} step={5} value={[opacity]}
@@ -314,15 +316,15 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
             </PopoverContent>
           </Popover>
           {onExportImage && (
-            <button type="button" className="window-control" aria-label="导出预览图片" onClick={onExportImage}><ImageDown /></button>
+            <button type="button" className="window-control" aria-label={gt('导出预览图片')} onClick={onExportImage}><ImageDown /></button>
           )}
-          <button type="button" className="window-control" aria-label={open ? '最小化' : '还原内容'}
+          <button type="button" className="window-control" aria-label={open ? gt('最小化') : gt('还原内容')}
             onClick={() => open ? onOpenChange(false) : (onOpenChange(true), setMaximized(false), commitBox(restoreBox.current ?? boxRef.current))}>
             <Minus />
           </button>
-          <button type="button" className="window-control" aria-label={maximized ? '还原' : '最大化'}
+          <button type="button" className="window-control" aria-label={maximized ? gt('还原') : gt('最大化')}
             onClick={toggleMaximize}>{maximized ? <Minimize2 /> : <Maximize2 />}</button>
-          <button type="button" className="window-control window-control-close" aria-label="关闭"
+          <button type="button" className="window-control window-control-close" aria-label={gt('关闭')}
             onClick={onClose}><X /></button>
         </div>
       </div>
@@ -331,11 +333,11 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
           <div className="float-body">{children}</div>
           {!maximized && (
             <>
-              <span className="float-resize-edge float-resize-left" aria-label="向左调整窗口宽度"
+              <span className="float-resize-edge float-resize-left" aria-label={gt('向左调整窗口宽度')}
                 onMouseDown={e => onResizeDown(e, 'left')} />
-              <span className="float-resize-edge float-resize-right" aria-label="向右调整窗口宽度"
+              <span className="float-resize-edge float-resize-right" aria-label={gt('向右调整窗口宽度')}
                 onMouseDown={e => onResizeDown(e, 'right')} />
-              <span className="float-resize" aria-label="调整窗口大小" onMouseDown={e => onResizeDown(e, 'corner')}><GripVertical /></span>
+              <span className="float-resize" aria-label={gt('调整窗口大小')} onMouseDown={e => onResizeDown(e, 'corner')}><GripVertical /></span>
             </>
           )}
         </>
@@ -345,13 +347,39 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
 }
 
 /** 合并后的配色按钮：只显示当前模式图标，点击依次切换浅色 → 深色 → 跟随系统。 */
+/** 语言切换：Languages 图标 + 下拉，切换即时生效并持久化；当前项打勾。 */
+function LocaleControl() {
+  const { locale, setLocale } = useI18n()
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="outline" size="icon-sm" aria-label="Language"><Languages /></Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Language</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end">
+        {(['zh', 'en', 'ja'] as Locale[]).map(code => (
+          <DropdownMenuItem key={code} onSelect={() => setLocale(code)}>
+            <span className="flex w-full items-center justify-between gap-4">
+              {LOCALE_LABELS[code]}{locale === code && <Check className="size-4" />}
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function ThemeControl() {
   const { theme, systemDark } = useTheme()
   const modes = ['light', 'dark', 'system'] as const
   const labels = {
-    light: '浅色',
-    dark: '深色',
-    system: '跟随系统（当前' + (systemDark ? '深色' : '浅色') + '）',
+    light: gt('浅色'),
+    dark: gt('深色'),
+    system: gt('跟随系统（当前') + (systemDark ? gt('深色') : gt('浅色')) + '）',
   }
   const Icon = theme === 'dark' ? Moon : theme === 'system' ? Monitor : Sun
   const next = () => store.setTheme(modes[(modes.indexOf(theme) + 1) % modes.length])
@@ -359,33 +387,33 @@ function ThemeControl() {
     <Tooltip>
       <TooltipTrigger asChild>
         <Button type="button" variant="outline" size="icon-sm"
-          aria-label={'配色：' + labels[theme] + '，点击切换'}
+          aria-label={gt('配色：') + labels[theme] + gt('，点击切换')}
           onClick={next}>
           <Icon />
         </Button>
       </TooltipTrigger>
-      <TooltipContent>配色：{labels[theme]} · 点击切换</TooltipContent>
+      <TooltipContent>{gt('配色：')}{labels[theme]}{gt('，点击切换')}</TooltipContent>
     </Tooltip>
   )
 }
 
 const BG_PRESETS: { label: string; value: string }[] = [
-  { label: '暖白', value: '#f5f1ea' },
-  { label: '雾灰', value: '#e8eaed' },
-  { label: '墨黑', value: '#1f2023' },
-  { label: '藏蓝', value: '#1b2a4a' },
-  { label: '晨曦', value: 'linear-gradient(135deg,#f6d365,#fda085)' },
-  { label: '薄荷', value: 'linear-gradient(135deg,#a8edea,#fed6e3)' },
-  { label: '极光', value: 'linear-gradient(135deg,#4facfe,#00f2fe)' },
-  { label: '暮紫', value: 'linear-gradient(135deg,#667eea,#764ba2)' },
-  { label: '深空', value: 'linear-gradient(135deg,#232526,#414345)' },
+  { label: gt('暖白'), value: '#f5f1ea' },
+  { label: gt('雾灰'), value: '#e8eaed' },
+  { label: gt('墨黑'), value: '#1f2023' },
+  { label: gt('藏蓝'), value: '#1b2a4a' },
+  { label: gt('晨曦'), value: 'linear-gradient(135deg,#f6d365,#fda085)' },
+  { label: gt('薄荷'), value: 'linear-gradient(135deg,#a8edea,#fed6e3)' },
+  { label: gt('极光'), value: 'linear-gradient(135deg,#4facfe,#00f2fe)' },
+  { label: gt('暮紫'), value: 'linear-gradient(135deg,#667eea,#764ba2)' },
+  { label: gt('深空'), value: 'linear-gradient(135deg,#232526,#414345)' },
 ]
 
 /** 把图片压到长边 ≤1600、JPEG 0.82，控制 data URL 体积，避免撑爆 localStorage。 */
 function compressImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
-    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.onerror = () => reject(new Error(gt('读取图片失败')))
     reader.onload = () => {
       const raw = String(reader.result || '')
       const img = new Image()
@@ -442,17 +470,17 @@ function BackgroundControl() {
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <Button type="button" variant="outline" size="icon-sm" aria-label="页面背景"><Palette /></Button>
+            <Button type="button" variant="outline" size="icon-sm" aria-label={gt('页面背景')}><Palette /></Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>页面背景</TooltipContent>
+        <TooltipContent>{gt('页面背景')}</TooltipContent>
       </Tooltip>
       <PopoverContent className="w-72" align="end" sideOffset={6}>
         <div className="flex items-center justify-between">
-          <span className="text-sm font-medium">页面背景</span>
+          <span className="text-sm font-medium">{gt('页面背景')}</span>
           <Button type="button" variant={active('theme') ? 'secondary' : 'ghost'} size="xs"
             onClick={() => set('theme', '')}>
-            {active('theme') && <Check />}跟随主题
+            {active('theme') && <Check />}{gt('跟随主题')}
           </Button>
         </div>
         <div className="grid grid-cols-5 gap-2 mt-3">
@@ -464,18 +492,18 @@ function BackgroundControl() {
         </div>
         <Separator className="my-3" />
         <div className="flex items-center gap-2">
-          <label className="text-xs flex items-center gap-1.5 flex-1">纯色
+          <label className="text-xs flex items-center gap-1.5 flex-1">{gt('纯色')}
             <input type="color" className="color-input" value={color} onChange={e => setColor(e.target.value)} />
           </label>
-          <Button type="button" variant="outline" size="xs" onClick={() => set('color', color)}>应用纯色</Button>
+          <Button type="button" variant="outline" size="xs" onClick={() => set('color', color)}>{gt('应用纯色')}</Button>
         </div>
-        <div className="mt-3 text-xs">自定义渐变</div>
+        <div className="mt-3 text-xs">{gt('自定义渐变')}</div>
         <div className="flex items-center gap-1.5 mt-1.5">
           <input type="color" className="color-input" value={gradA} onChange={e => setGradA(e.target.value)} />
           <span className="text-muted-foreground">→</span>
           <input type="color" className="color-input" value={gradB} onChange={e => setGradB(e.target.value)} />
           <Button type="button" variant="outline" size="xs" className="ml-auto"
-            onClick={() => set('gradient', `linear-gradient(135deg,${gradA},${gradB})`)}>应用</Button>
+            onClick={() => set('gradient', `linear-gradient(135deg,${gradA},${gradB})`)}>{gt('应用')}</Button>
         </div>
         <Separator className="my-3" />
         <div className="flex items-center gap-2">
@@ -483,18 +511,20 @@ function BackgroundControl() {
             onImage(e.target.files?.[0]); e.target.value = ''
           }} />
           <Button type="button" variant="outline" size="xs" className="flex-1"
-            onClick={() => imageRef.current?.click()}><ImagePlus />本地图片</Button>
+            onClick={() => imageRef.current?.click()}><ImagePlus />{gt('本地图片')}</Button>
           {background.mode === 'image' && (
-            <Button type="button" variant="ghost" size="xs" onClick={() => set('theme', '')}>清除</Button>
+            <Button type="button" variant="ghost" size="xs" onClick={() => set('theme', '')}>{gt('清除')}</Button>
           )}
         </div>
-        <p className="hint !mt-2">图片仅在本地使用，不会上传。</p>
+        <p className="hint !mt-2">{gt('图片仅在本地使用，不会上传。')}</p>
       </PopoverContent>
     </Popover>
   )
 }
 
 export default function App() {
+  // 订阅语言：切换时触发整树重渲染，所有 gt() 文案即时更新。
+  useI18n()
   const state = useEditorState()
   const fontFileRef = useRef<HTMLInputElement>(null)
   const configFileRef = useRef<HTMLInputElement>(null)
@@ -542,7 +572,7 @@ export default function App() {
   const specificCp = cpOf(specificChar)
   const editorRepair = state.repairs.find(item => item.id === editorId) ?? null
   const swapOptions = [
-    { value: 'main', label: state.fontName + '（主字体）' },
+    { value: 'main', label: state.fontName + gt('（主字体）') },
     ...state.replaceFonts.map((font, index) => ({ value: 'font-' + index, label: font.name })),
   ]
 
@@ -570,7 +600,7 @@ export default function App() {
 
   useEffect(() => {
     if (!state.notice || !state.notifyOn) return
-    toast(state.notice.text, { description: '字造 · 本地处理' })
+    toast(state.notice.text, { description: gt('字造 · 本地处理') })
   }, [state.notice, state.notifyOn])
 
   const startCompareDrag = (e: ReactMouseEvent) => {
@@ -591,12 +621,12 @@ export default function App() {
   }
 
   const undo = () => {
-    if (store.undo()) store.toast('已撤销上一步')
-    else store.toast('没有可撤销的操作')
+    if (store.undo()) store.toast(gt('已撤销上一步'))
+    else store.toast(gt('没有可撤销的操作'))
   }
 
   const addRepairs = async (files: File[]) => {
-    if (!state.originalFont) { store.toast('请先导入字体'); return }
+    if (!state.originalFont) { store.toast(gt('请先导入字体')); return }
     const upm = (state.originalFont as { unitsPerEm: number }).unitsPerEm
     const created = []
     for (const file of files) {
@@ -605,14 +635,14 @@ export default function App() {
         const repair = makeRepair(file.name.replace(/\.[a-z]+$/i, ''), commands, dataURL, upm)
         if (repair) created.push(repair)
       } catch {
-        store.toast('处理失败：' + file.name)
+        store.toast(gt('处理失败：') + file.name)
       }
     }
-    if (!created.length) { store.toast('没有识别到有效轮廓'); return }
+    if (!created.length) { store.toast(gt('没有识别到有效轮廓')); return }
     store.addRepairs(created)
     setSymbolMode({ kind: 'assign', ids: created.map(item => item.id) })
     setSymbolText('')
-    store.toast('已导入 ' + created.length + ' 个修符')
+    store.toast(gt('已导入 ') + created.length + gt(' 个修符'))
   }
 
   const addDrawnRepair = async (dataURL: string) => {
@@ -620,17 +650,17 @@ export default function App() {
     const svg = await traceImage(dataURL)
     let commands = commandsFromSvg(svg)
     if (!commands.length) commands = await traceFallback(dataURL)
-    const repair = makeRepair('画板', commands, dataURL, upm)
-    if (!repair) { store.toast('画板未识别到有效轮廓'); return }
+    const repair = makeRepair(gt('画板'), commands, dataURL, upm)
+    if (!repair) { store.toast(gt('画板未识别到有效轮廓')); return }
     store.addRepairs([repair])
     setSymbolMode({ kind: 'assign', ids: [repair.id] })
     setSymbolText('')
-    store.toast('画板已加入修符')
+    store.toast(gt('画板已加入修符'))
   }
 
   const confirmSymbol = () => {
     const ch = Array.from(symbolText)[0]
-    if (!ch) { store.toast('请输入字符'); return }
+    if (!ch) { store.toast(gt('请输入字符')); return }
     if (symbolMode?.kind === 'create') {
       createSymbol(ch)
     } else if (symbolMode?.kind === 'assign') {
@@ -648,12 +678,12 @@ export default function App() {
   const applyQuickMatch = () => {
     const chars = Array.from(quickText).filter(ch => ch.trim())
     if (chars.length !== state.repairs.length) {
-      store.toast('字符数量需与修符数量一致（' + state.repairs.length + '）')
+      store.toast(gt('字符数量需与修符数量一致（') + state.repairs.length + '）')
       return
     }
     state.repairs.forEach((repair, index) => store.assignChar(repair.id, chars[index]))
     setQuickOpen(false)
-    store.toast('已匹配')
+    store.toast(gt('已匹配'))
   }
 
   const doExport = async () => {
@@ -661,7 +691,7 @@ export default function App() {
     const format = exportFormat
     if (format === 'vf' && (!Number.isInteger(vfMin) || !Number.isInteger(vfMax) ||
         vfMin < 100 || vfMin > 400 || vfMax < 400 || vfMax > 2000 || vfMin >= vfMax)) {
-      store.toast('端点范围需满足 100 ≤ 最细 ≤ 400 ≤ 最粗 ≤ 2000，且最细小于最粗')
+      store.toast(gt('端点范围需满足 100 ≤ 最细 ≤ 400 ≤ 最粗 ≤ 2000，且最细小于最粗'))
       return
     }
     setExporting(true)
@@ -722,33 +752,34 @@ export default function App() {
         <Card className="topbar">
           <CardContent className="flex items-center justify-between gap-4 p-0 flex-wrap">
             <div className="brand">
-              <span className="brand-mark">字</span>
+              <span className="brand-mark">{gt('字')}</span>
               <div>
-                <h1>字造 <small>字体编辑工坊</small></h1>
+                <h1>{gt('字造')} <small>{gt('字体编辑工坊')}</small></h1>
               </div>
             </div>
             <div className="top-actions">
               <div className="top-actions-utils">
-              <IconButton label="导入字体" onClick={() => fontFileRef.current?.click()}><Upload /></IconButton>
-              <IconButton label="导出字体" onClick={openExport} disabled={exporting}><Download /></IconButton>
-              <IconButton label="撤销" onClick={undo}><Undo2 /></IconButton>
+              <IconButton label={gt('导入字体')} onClick={() => fontFileRef.current?.click()}><Upload /></IconButton>
+              <IconButton label={gt('导出字体')} onClick={openExport} disabled={exporting}><Download /></IconButton>
+              <IconButton label={gt('撤销')} onClick={undo}><Undo2 /></IconButton>
+              <LocaleControl />
               <ThemeControl />
               <BackgroundControl />
-              <IconButton label="使用帮助" onClick={() => setHelpOpen(true)}><CircleHelp /></IconButton>
+              <IconButton label={gt('使用帮助')} onClick={() => setHelpOpen(true)}><CircleHelp /></IconButton>
               <DropdownMenu>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <DropdownMenuTrigger asChild>
-                      <Button type="button" variant="outline" size="icon-sm" aria-label="更多"><Ellipsis /></Button>
+                      <Button type="button" variant="outline" size="icon-sm" aria-label={gt('更多')}><Ellipsis /></Button>
                     </DropdownMenuTrigger>
                   </TooltipTrigger>
-                  <TooltipContent>更多</TooltipContent>
+                  <TooltipContent>{gt('更多')}</TooltipContent>
                 </Tooltip>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={downloadConfig}><Save />保存配置</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => configFileRef.current?.click()}><FolderOpen />载入配置</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={downloadConfig}><Save />{gt('保存配置')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => configFileRef.current?.click()}><FolderOpen />{gt('载入配置')}</DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search />字符速查</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search />{gt('字符速查')}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               </div>
@@ -773,30 +804,30 @@ export default function App() {
                 {state.status}<Pencil />
               </button>
             </TooltipTrigger>
-            <TooltipContent>编辑字体名称</TooltipContent>
+            <TooltipContent>{gt('编辑字体名称')}</TooltipContent>
           </Tooltip>
           <span className="status-sep" />
           <Button type="button" variant="outline" size="sm" className="preview-text-btn"
             onClick={() => { setPreviewDraft(state.previewText); setPreviewTextOpen(true) }}>
-            <Type />预览文字
-            <span className="preview-text-detail">{state.previewText || '（空）'}</span>
+            <Type />{gt('预览文字')}
+            <span className="preview-text-detail">{state.previewText || gt('（空）')}</span>
             <Pencil />
           </Button>
           <label className="inline-check gap-2">
-            <Checkbox checked={state.showBounds} onCheckedChange={v => store.setShowBounds(v === true)} />显示边界
+            <Checkbox checked={state.showBounds} onCheckedChange={v => store.setShowBounds(v === true)} />{gt('显示边界')}
           </label>
-          <Button type="button" variant="outline" size="sm" onClick={() => renderPreview()}><RefreshCw />刷新预览</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => renderPreview()}><RefreshCw />{gt('刷新预览')}</Button>
           <label className="inline-check gap-2">
-            <Switch checked={state.notifyOn} onCheckedChange={store.setNotifyOn} />通知
+            <Switch checked={state.notifyOn} onCheckedChange={store.setNotifyOn} />{gt('通知')}
           </label>
           <label className="inline-check gap-2">
-            <Switch checked={previewVisible} onCheckedChange={setPreviewVisible} />预览窗口
+            <Switch checked={previewVisible} onCheckedChange={setPreviewVisible} />{gt('预览窗口')}
           </label>
         </Card>
 
         {previewVisible && createPortal(
           <div className="floating-preview-layer">
-            <FloatingPreview title="字体对比（拖动中线对比）" open={previewOpen} onOpenChange={setPreviewOpen}
+            <FloatingPreview title={gt('字体对比（拖动中线对比）')} open={previewOpen} onOpenChange={setPreviewOpen}
               onClose={() => setPreviewVisible(false)}
               onExportImage={() => { void exportPreviewImage(comparePos) }}
               zoomValue={state.previews.mod}
@@ -812,8 +843,8 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-                <span className="compare-tag compare-tag-l">原字体</span>
-                <span className="compare-tag compare-tag-r">修改后</span>
+                <span className="compare-tag compare-tag-l">{gt('原字体')}</span>
+                <span className="compare-tag compare-tag-r">{gt('修改后')}</span>
                 <div className="compare-divider" style={{ left: `${comparePos}%` }}>
                   <span className="compare-handle"><ArrowLeftRight /></span>
                 </div>
@@ -825,37 +856,37 @@ export default function App() {
 
         <div className="tabs-row">
           <ViewSelect
-            ariaLabel="功能模块"
+            ariaLabel={gt('功能模块')}
             className="w-40"
             value={mainTab}
             onValueChange={setMainTab}
             options={[
-              { value: 'adjust', label: '字体调整', icon: <SlidersHorizontal /> },
-              { value: 'repair', label: '字体修符', icon: <WandSparkles />, badge: <span className="tab-badge">{state.repairs.length}</span> },
-              { value: 'replace', label: '字体替换', icon: <Replace /> },
+              { value: 'adjust', label: gt('字体调整'), icon: <SlidersHorizontal /> },
+              { value: 'repair', label: gt('字体修符'), icon: <WandSparkles />, badge: <span className="tab-badge">{state.repairs.length}</span> },
+              { value: 'replace', label: gt('字体替换'), icon: <Replace /> },
             ]}
           />
           {mainTab === 'adjust' && (
             <ViewSelect
-              ariaLabel="调整方式"
+              ariaLabel={gt('调整方式')}
               className="w-36"
               value={adjustTab}
               onValueChange={setAdjustTab}
               options={[
-                { value: 'global', label: '全局调整', icon: <SlidersHorizontal /> },
-                { value: 'specific', label: '指定字符', icon: <Type /> },
+                { value: 'global', label: gt('全局调整'), icon: <SlidersHorizontal /> },
+                { value: 'specific', label: gt('指定字符'), icon: <Type /> },
               ]}
             />
           )}
           {mainTab === 'replace' && (
             <ViewSelect
-              ariaLabel="替换方式"
+              ariaLabel={gt('替换方式')}
               className="w-36"
               value={replaceTab}
               onValueChange={setReplaceTab}
               options={[
-                { value: 'between', label: '字体间替换', icon: <Replace /> },
-                { value: 'inner', label: '字体内互换', icon: <ArrowLeftRight /> },
+                { value: 'between', label: gt('字体间替换'), icon: <Replace /> },
+                { value: 'inner', label: gt('字体内互换'), icon: <ArrowLeftRight /> },
               ]}
             />
           )}
@@ -865,104 +896,104 @@ export default function App() {
           <CardContent className="workspace-inner p-0">
             <section className={'panel' + (mainTab === 'adjust' ? ' active' : '')} id="panel-adjust">
               <div className={'sub-panel' + (adjustTab === 'global' ? ' active' : '')} id="sub-global">
-                <p className="hint">未改动的项保持字体原样；只有你调整过的项才会写入导出文件。</p>
+                <p className="hint">{gt('未改动的项保持字体原样；只有你调整过的项才会写入导出文件。')}</p>
                 <GlassFields id="globalFields" scope="global" cp={null} insertAfter="fine">
                   <div className="field-row exclude-row">
-                    <label className="field-label">排除字符</label>
+                    <label className="field-label">{gt('排除字符')}</label>
                     <label className="inline-check gap-2">
-                      <Checkbox checked={!!state.edits._excludeOn} onCheckedChange={v => store.setExclude(v === true)} />启用
+                      <Checkbox checked={!!state.edits._excludeOn} onCheckedChange={v => store.setExclude(v === true)} />{gt('启用')}
                     </label>
                     <Input className="h-8 w-64" value={state.edits._exclude ?? ''} disabled={!state.edits._excludeOn}
-                      placeholder="这些字符不跟随全局调整" onChange={e => store.setExcludeChars(e.target.value)} />
-                    <span className="field-help w-full">行距是全局设置，不按字符排除。</span>
+                      placeholder={gt('这些字符不跟随全局调整')} onChange={e => store.setExcludeChars(e.target.value)} />
+                    <span className="field-help w-full">{gt('行距是全局设置，不按字符排除。')}</span>
                   </div>
                 </GlassFields>
               </div>
 
               <div className={'sub-panel' + (adjustTab === 'specific' ? ' active' : '')} id="sub-specific">
                 <div className="specific-target">
-                  <label className="field-label">目标字符</label>
-                  <Input className="h-8 w-20 text-center" placeholder="的" value={specificChar} onChange={e => setSpecificChar(e.target.value)} />
-                  <label className="inline-check gap-2"><Checkbox checked={!!state.edits._batch?.['48']} onCheckedChange={v => store.setBatchTargets('digits', v === true)} />全部数字</label>
-                  <label className="inline-check gap-2"><Checkbox checked={!!state.edits._batch?.['65281']} onCheckedChange={v => store.setBatchTargets('symbols', v === true)} />全部符号</label>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setBatchOpen(prev => !prev)}><List />批量字符</Button>
+                  <label className="field-label">{gt('目标字符')}</label>
+                  <Input className="h-8 w-20 text-center" placeholder={gt('的')} value={specificChar} onChange={e => setSpecificChar(e.target.value)} />
+                  <label className="inline-check gap-2"><Checkbox checked={!!state.edits._batch?.['48']} onCheckedChange={v => store.setBatchTargets('digits', v === true)} />{gt('全部数字')}</label>
+                  <label className="inline-check gap-2"><Checkbox checked={!!state.edits._batch?.['65281']} onCheckedChange={v => store.setBatchTargets('symbols', v === true)} />{gt('全部符号')}</label>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setBatchOpen(prev => !prev)}><List />{gt('批量字符')}</Button>
                   <Popover>
-                    <PopoverTrigger asChild><Button type="button" variant="outline" size="sm"><Search />字符速查</Button></PopoverTrigger>
-                    <PopoverContent className="text-xs w-72">常用：的 一 是 了 我 不 人 在 他 有 这 中 · A-Z · 0-9</PopoverContent>
+                    <PopoverTrigger asChild><Button type="button" variant="outline" size="sm"><Search />{gt('字符速查')}</Button></PopoverTrigger>
+                    <PopoverContent className="text-xs w-72">{gt('常用：的 一 是 了 我 不 人 在 他 有 这 中 · A-Z · 0-9')}</PopoverContent>
                   </Popover>
                 </div>
                 {batchOpen && (
                   <div className="batch-box" id="batchBox">
-                    <Textarea rows={2} placeholder="一次输入多个字符，例如：你好世界ABC" value={batchChars} onChange={e => setBatchChars(e.target.value)} />
+                    <Textarea rows={2} placeholder={gt('一次输入多个字符，例如：你好世界ABC')} value={batchChars} onChange={e => setBatchChars(e.target.value)} />
                     <div className="inline-actions mt-2">
                       <Button type="button" size="sm" onClick={() => {
                         const chars = Array.from(batchChars).filter(ch => ch.trim())
-                        if (!chars.length) { store.toast('请输入字符'); return }
+                        if (!chars.length) { store.toast(gt('请输入字符')); return }
                         store.applyBatch(chars, true, specificCp)
-                        store.toast('已应用 ' + chars.length + ' 个字符')
-                      }}><Check />应用到这些字符</Button>
+                        store.toast(gt('已应用 ') + chars.length + gt(' 个字符'))
+                      }}><Check />{gt('应用到这些字符')}</Button>
                       <Button type="button" variant="outline" size="sm" onClick={() => {
                         const chars = Array.from(batchChars).filter(ch => ch.trim())
-                        if (!chars.length) { store.toast('请输入字符'); return }
+                        if (!chars.length) { store.toast(gt('请输入字符')); return }
                         store.applyBatch(chars, false, specificCp)
-                        store.toast('已清除 ' + chars.length + ' 个字符')
-                      }}><Eraser />清除这些字符的调整</Button>
+                        store.toast(gt('已清除 ') + chars.length + gt(' 个字符'))
+                      }}><Eraser />{gt('清除这些字符的调整')}</Button>
                     </div>
                   </div>
                 )}
-                <p className="hint">{specificCp ? '正在编辑字符「' + Array.from(specificChar)[0] + '」' : '先确定字符，再调整下方参数，最后点“应用”。'}</p>
+                <p className="hint">{specificCp ? gt('正在编辑字符「') + Array.from(specificChar)[0] + '」' : gt('先确定字符，再调整下方参数，最后点“应用”。')}</p>
                 <GlassFields id="specificFields" scope="specific" cp={specificCp} />
                 <div className="inline-actions" style={{ marginTop: 12 }}>
-                  <Button type="button" size="sm" onClick={() => { store.pushHistory(); store.saveLocal(); store.toast('已应用') }}><Check />应用</Button>
+                  <Button type="button" size="sm" onClick={() => { store.pushHistory(); store.saveLocal(); store.toast(gt('已应用')) }}><Check />{gt('应用')}</Button>
                   <Button type="button" variant="outline" size="sm" onClick={() => {
-                    if (specificCp === null) { store.toast('请先输入字符'); return }
+                    if (specificCp === null) { store.toast(gt('请先输入字符')); return }
                     store.clearSpecific(specificCp)
-                    store.toast('已清除')
-                  }}><Eraser />清除该字符调整</Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => { store.centerQuotes(); store.toast('引号已按数字样式居中') }}><AlignCenter />引号按数字居中</Button>
+                    store.toast(gt('已清除'))
+                  }}><Eraser />{gt('清除该字符调整')}</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { store.centerQuotes(); store.toast(gt('引号已按数字样式居中')) }}><AlignCenter />{gt('引号按数字居中')}</Button>
                 </div>
               </div>
             </section>
 
             <section className={'panel' + (mainTab === 'repair' ? ' active' : '')} id="panel-repair">
               <div className="tool-row">
-                <Button type="button" variant="outline" size="sm" onClick={() => imageFileRef.current?.click()}><ImagePlus />导入图片</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => imageFileRef.current?.click()}><ImagePlus />{gt('导入图片')}</Button>
                 <input ref={imageFileRef} type="file" accept="image/*,.svg" multiple hidden onChange={e => {
                   const files = Array.from(e.target.files ?? [])
                   if (files.length) void addRepairs(files)
                   e.target.value = ''
                 }} />
                 <Button type="button" variant="outline" size="sm" onClick={() => {
-                  if (!state.originalFont) { store.toast('请先导入字体'); return }
+                  if (!state.originalFont) { store.toast(gt('请先导入字体')); return }
                   setDrawOpen(true)
-                }}><PenLine />画板</Button>
-                <Button type="button" size="sm" onClick={() => { setSymbolText(''); setSymbolMode({ kind: 'create' }) }}><Plus />新增符号</Button>
+                }}><PenLine />{gt('画板')}</Button>
+                <Button type="button" size="sm" onClick={() => { setSymbolText(''); setSymbolMode({ kind: 'create' }) }}><Plus />{gt('新增符号')}</Button>
                 <Button type="button" variant="outline" size="sm" onClick={() => {
-                  if (!state.repairs.length) { store.toast('请先导入图片或符号'); return }
+                  if (!state.repairs.length) { store.toast(gt('请先导入图片或符号')); return }
                   setQuickText('')
                   setQuickOpen(true)
-                }}><WandSparkles />快速匹配</Button>
+                }}><WandSparkles />{gt('快速匹配')}</Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="ghost" size="icon-sm" className="hint-btn" aria-label="修符帮助"><CircleHelp /></Button>
+                    <Button type="button" variant="ghost" size="icon-sm" className="hint-btn" aria-label={gt('修符帮助')}><CircleHelp /></Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
-                    <DropdownMenuItem onSelect={() => setHelpOpen(true)}><CircleHelp />修符使用说明</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setHelpOpen(true)}><CircleHelp />{gt('修符使用说明')}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => {
-                      if (!state.repairs.length) { store.toast('请先导入图片或符号'); return }
+                      if (!state.repairs.length) { store.toast(gt('请先导入图片或符号')); return }
                       setQuickText(''); setQuickOpen(true)
-                    }}><WandSparkles />快速匹配字符</DropdownMenuItem>
+                    }}><WandSparkles />{gt('快速匹配字符')}</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              <p className="hint">图片会转为黑白矢量轮廓写进字形；建议用黑白高对比图片。字形不会上传到任何服务器。</p>
+              <p className="hint">{gt('图片会转为黑白矢量轮廓写进字形；建议用黑白高对比图片。字形不会上传到任何服务器。')}</p>
               <div id="glyphList" className="glyph-list">
-                {state.repairs.length === 0 && <div className="empty">还没有修符，先导入一张图片吧</div>}
+                {state.repairs.length === 0 && <div className="empty">{gt('还没有修符，先导入一张图片吧')}</div>}
                 {state.repairs.map(repair => (
                   <div className="glyph-card" key={repair.id}>
                     <GlyphThumb commands={repair.commands} upm={repair.upm} />
                     <div className="glyph-info">
-                      <label className="glyph-char-label">字符
+                      <label className="glyph-char-label">{gt('字符')}
                         <Input className="h-8 w-12 text-center" value={repair.char} maxLength={2} placeholder="—"
                           onChange={e => {
                             const ch = Array.from(e.target.value)[0]
@@ -970,8 +1001,8 @@ export default function App() {
                           }} />
                       </label>
                       <span className="glyph-actions">
-                        <Button type="button" size="sm" variant="outline" onClick={() => setEditorId(repair.id)}><Pencil />编辑</Button>
-                        <Button type="button" size="sm" variant="destructive" onClick={() => store.removeRepair(repair.id)}><Trash2 />删除</Button>
+                        <Button type="button" size="sm" variant="outline" onClick={() => setEditorId(repair.id)}><Pencil />{gt('编辑')}</Button>
+                        <Button type="button" size="sm" variant="destructive" onClick={() => store.removeRepair(repair.id)}><Trash2 />{gt('删除')}</Button>
                       </span>
                     </div>
                   </div>
@@ -981,43 +1012,43 @@ export default function App() {
 
             <section className={'panel' + (mainTab === 'replace' ? ' active' : '')} id="panel-replace">
               <div className={'sub-panel' + (replaceTab === 'between' ? ' active' : '')} id="sub-between">
-                <p className="hint">用替换字体里的字形，覆盖主字体中相同字符的图样。优先级：列表越靠前越高。</p>
+                <p className="hint">{gt('用替换字体里的字形，覆盖主字体中相同字符的图样。优先级：列表越靠前越高。')}</p>
                 <div className="tool-row">
-                  <Button type="button" variant="outline" size="sm" onClick={() => setFontManagerOpen(true)}><Library />导入 / 管理字体</Button>
-                  <Button type="button" size="sm" onClick={() => execReplace()}><Replace />执行替换</Button>
-                  <Button type="button" variant="outline" size="sm" onClick={downloadTarget}><FileDown />下载被替换字体</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setFontManagerOpen(true)}><Library />{gt('导入 / 管理字体')}</Button>
+                  <Button type="button" size="sm" onClick={() => execReplace()}><Replace />{gt('执行替换')}</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={downloadTarget}><FileDown />{gt('下载被替换字体')}</Button>
                 </div>
-                <div className="replace-status">{state.replaceTarget ? '被替换字体：' + state.replaceTarget.name : '未选择被替换字体（默认用主字体）'}</div>
-                <div className="replace-status">替换字体（按优先级）：{state.replaceFonts.map(font => font.name).join(' → ') || '无'}</div>
+                <div className="replace-status">{state.replaceTarget ? gt('被替换字体：') + state.replaceTarget.name : gt('未选择被替换字体（默认用主字体）')}</div>
+                <div className="replace-status">{gt('替换字体（按优先级）：')}{state.replaceFonts.map(font => font.name).join(' → ') || gt('无')}</div>
               </div>
               <div className={'sub-panel' + (replaceTab === 'inner' ? ' active' : '')} id="sub-inner">
-                <p className="hint">“左 → 右”表示左边字符改成右边字符的图样。按快照同时执行，可实现真正的循环互换。</p>
+                <p className="hint">{gt('“左 → 右”表示左边字符改成右边字符的图样。按快照同时执行，可实现真正的循环互换。')}</p>
                 <div className="tool-row">
                   <Select value={swapFont} onValueChange={v => setSwapFont(v || 'main')}>
-                    <SelectTrigger className="w-44 h-8"><SelectValue placeholder="操作字体" /></SelectTrigger>
+                    <SelectTrigger className="w-44 h-8"><SelectValue placeholder={gt('操作字体')} /></SelectTrigger>
                     <SelectContent>
                       {swapOptions.map(opt => <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>)}
                     </SelectContent>
                   </Select>
-                  <Button type="button" variant="outline" size="sm" onClick={() => { setSwapFrom(''); setSwapTo(''); setSwapQuickOpen(true) }}><WandSparkles />快速匹配</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setSwapFrom(''); setSwapTo(''); setSwapQuickOpen(true) }}><WandSparkles />{gt('快速匹配')}</Button>
                 </div>
                 <div id="swapRows">
                   {state.swaps.map((row, index) => (
                     <div className="swap-row" key={index}>
-                      <Input className="h-8 w-16 text-center" value={row.from} maxLength={2} placeholder="左"
+                      <Input className="h-8 w-16 text-center" value={row.from} maxLength={2} placeholder={gt('左')}
                         onChange={e => store.updateSwapRow(index, { from: e.target.value })} />
                       <ArrowRight className="swap-arrow size-3.5" aria-hidden="true" />
-                      <Input className="h-8 w-16 text-center" value={row.to} maxLength={2} placeholder="右"
+                      <Input className="h-8 w-16 text-center" value={row.to} maxLength={2} placeholder={gt('右')}
                         onChange={e => store.updateSwapRow(index, { to: e.target.value })} />
-                      <IconButton label="删除互换行" variant="ghost" onClick={() => store.removeSwapRow(index)}><X /></IconButton>
+                      <IconButton label={gt('删除互换行')} variant="ghost" onClick={() => store.removeSwapRow(index)}><X /></IconButton>
                     </div>
                   ))}
-                  {!state.swaps.length && <div className="hint">还没有互换行，点「添加一行」开始。</div>}
+                  {!state.swaps.length && <div className="hint">{gt('还没有互换行，点「添加一行」开始。')}</div>}
                 </div>
                 <div className="inline-actions" style={{ marginTop: 10 }}>
-                  <Button type="button" variant="outline" size="sm" onClick={() => store.addSwapRow()}><Plus />添加一行</Button>
-                  <Button type="button" size="sm" onClick={() => execSwap(swapFont)}><ArrowLeftRight />执行互换</Button>
-                  <Button type="button" variant="outline" size="sm" onClick={undo}><Undo2 />上一步</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => store.addSwapRow()}><Plus />{gt('添加一行')}</Button>
+                  <Button type="button" size="sm" onClick={() => execSwap(swapFont)}><ArrowLeftRight />{gt('执行互换')}</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={undo}><Undo2 />{gt('上一步')}</Button>
                 </div>
               </div>
             </section>
@@ -1028,40 +1059,40 @@ export default function App() {
       <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>使用帮助</DialogTitle>
-            <DialogDescription>字造 · 本地字体编辑工坊</DialogDescription>
+            <DialogTitle>{gt('使用帮助')}</DialogTitle>
+            <DialogDescription>{gt('字造 · 本地字体编辑工坊')}</DialogDescription>
           </DialogHeader>
           <div className="mt-2 max-h-[60vh] space-y-5 overflow-y-auto pr-1 text-[13px] leading-relaxed">
             <section>
-              <h3 className="mb-2 font-semibold">说明</h3>
+              <h3 className="mb-2 font-semibold">{gt('说明')}</h3>
               <p className="mb-3 text-muted-foreground">
-                字造是一款在浏览器中运行的本地字体编辑工坊：所有编辑均在浏览器本地完成，字体与图片不会上传。基于 opentype.js · imagetracer.js · fonteditor-core · shadcn/ui 构建，支持字体调整、修符、替换与 TTF 导出。
+                {gt('字造是一款在浏览器中运行的本地字体编辑工坊：所有编辑均在浏览器本地完成，字体与图片不会上传。基于 opentype.js · imagetracer.js · fonteditor-core · shadcn/ui 构建，支持字体调整、修符、替换与 TTF 导出。')}
               </p>
               <ul className="space-y-2 text-muted-foreground">
-                <li><strong className="text-foreground">字体调整</strong>：全局调整作用于全部字符；指定字符只影响你选中的字或批量字符。未改动的项保持字体原样。</li>
-                <li><strong className="text-foreground">字体修符</strong>：把黑白高对比图片或画板手绘转成矢量字形，再指定给它一个字符；也能新增字体里没有的符号。</li>
-                <li><strong className="text-foreground">字体替换</strong>：字体间替换按列表优先级取用其他字体的字形；字体内互换按快照同时执行，可实现循环互换。</li>
-                <li><strong className="text-foreground">导出字体</strong>：可修改字体内部名称，并按需导出 TTF、VF 可变字体、SFUI、TTC 合集或锁屏 TTC，用于 iOS 系统字体替换。</li>
+                <li><strong className="text-foreground">{gt('字体调整')}</strong>{gt('：全局调整作用于全部字符；指定字符只影响你选中的字或批量字符。未改动的项保持字体原样。')}</li>
+                <li><strong className="text-foreground">{gt('字体修符')}</strong>{gt('：把黑白高对比图片或画板手绘转成矢量字形，再指定给它一个字符；也能新增字体里没有的符号。')}</li>
+                <li><strong className="text-foreground">{gt('字体替换')}</strong>{gt('：字体间替换按列表优先级取用其他字体的字形；字体内互换按快照同时执行，可实现循环互换。')}</li>
+                <li><strong className="text-foreground">{gt('导出字体')}</strong>{gt('：可修改字体内部名称，并按需导出 TTF、VF 可变字体、SFUI、TTC 合集或锁屏 TTC，用于 iOS 系统字体替换。')}</li>
               </ul>
             </section>
             <Separator />
             <section>
-              <h3 className="mb-2 font-semibold">快速上手</h3>
+              <h3 className="mb-2 font-semibold">{gt('快速上手')}</h3>
               <ol className="list-decimal space-y-1.5 pl-5 text-muted-foreground">
-                <li>导入 TTF / OTF 字体，在浮动对比窗中拖动中间分隔线，左右对比原字体与修改效果；拖动标题栏移动窗口、右下角手柄调整大小，顶栏眼睛图标可隐藏/显示。</li>
-                <li>在「字体调整」里改全局参数，或切到「指定字符」只改某几个字。</li>
-                <li>需要新图样时，到「字体修符」导入图片或用画板绘制，再指定字符。</li>
-                <li>按需在「字体替换」中覆盖或互换字形。</li>
-                <li>点顶栏「导出字体」，选好格式后保存成品。</li>
+                <li>{gt('导入 TTF / OTF 字体，在浮动对比窗中拖动中间分隔线，左右对比原字体与修改效果；拖动标题栏移动窗口、右下角手柄调整大小，状态栏的「预览窗口」开关可隐藏/显示。')}</li>
+                <li>{gt('在「字体调整」里改全局参数，或切到「指定字符」只改某几个字。')}</li>
+                <li>{gt('需要新图样时，到「字体修符」导入图片或用画板绘制，再指定字符。')}</li>
+                <li>{gt('按需在「字体替换」中覆盖或互换字形。')}</li>
+                <li>{gt('点顶栏「导出字体」，选好格式后保存成品。')}</li>
               </ol>
             </section>
             <Separator />
             <section>
-              <h3 className="mb-2 font-semibold">提示</h3>
+              <h3 className="mb-2 font-semibold">{gt('提示')}</h3>
               <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
-                <li>配置可保存为 JSON 后再次载入，方便复用或接着编辑。</li>
-                <li>对比窗的缩放对原字体与修改后同步生效；预览文字、缩放和「显示边界」只影响查看，不会写进字体文件。</li>
-                <li>顶栏配色图标可依次切换浅色、深色、跟随系统；撤销按钮可回退上一步。</li>
+                <li>{gt('配置可保存为 JSON 后再次载入，方便复用或接着编辑。')}</li>
+                <li>{gt('对比窗的缩放对原字体与修改后同步生效；预览文字、缩放和「显示边界」只影响查看，不会写进字体文件。')}</li>
+                <li>{gt('顶栏配色图标可依次切换浅色、深色、跟随系统；撤销按钮可回退上一步。')}</li>
               </ul>
             </section>
           </div>
@@ -1071,11 +1102,11 @@ export default function App() {
       <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>字符速查</DialogTitle>
-            <DialogDescription>点击字符即可设为“指定字符”的目标。</DialogDescription>
+            <DialogTitle>{gt('字符速查')}</DialogTitle>
+            <DialogDescription>{gt('点击字符即可设为“指定字符”的目标。')}</DialogDescription>
           </DialogHeader>
           <div className="char-grid mt-4">
-            {'的一是在不了有和人这中大为上个国我以要他时来用们生到作地于出就分对成会可主发年动同工也能下过子说产种面而方后多定行学法所民得经十三之进着等部度家电力里如水化高自二理起小物现实加量都两体制机当使点从业本去把性好应开它合还因由其些然前外天政四日那社义事平形相全表间样与关各重新线内数正心反你明看原又么利比或但质气第向道命此变条只没结解问意建月公无系军很情者最立代想已通并提直题党程展五果料象员革位入常文总次品式活设及管特件长求老头基资边流路级少图山统接知较将组见计别她手角期根论运农指几九区强放决西被干做必战先回则任取据处队南给色光门即保治北造百规热领七海口东导器压志世金增争济阶油思术极交受联什认六共权收证改清己美再采转更单风切打白教速花带安场身车例真务具万每目至达走积示议声报斗完类八离华名确才科张信马节话米整空元况今集温传土许步群广石记需段研界拉林律叫且究观越织装影算低持音众书布复容儿须际商非验连断深难近矿千周委素技备半办青省列习响约支般史感劳便团往酸历市克何除消构府称太准精值号率族维划选标写存候毛亲快效斯院查江型眼王按格养易置派层片始却专状育厂京识适属圆包火住调满县局照参红细引听该铁价严龙飞'.split('').slice(0, 160).map(ch => (
+            {gt('的一是在不了有和人这中大为上个国我以要他时来用们生到作地于出就分对成会可主发年动同工也能下过子说产种面而方后多定行学法所民得经十三之进着等部度家电力里如水化高自二理起小物现实加量都两体制机当使点从业本去把性好应开它合还因由其些然前外天政四日那社义事平形相全表间样与关各重新线内数正心反你明看原又么利比或但质气第向道命此变条只没结解问意建月公无系军很情者最立代想已通并提直题党程展五果料象员革位入常文总次品式活设及管特件长求老头基资边流路级少图山统接知较将组见计别她手角期根论运农指几九区强放决西被干做必战先回则任取据处队南给色光门即保治北造百规热领七海口东导器压志世金增争济阶油思术极交受联什认六共权收证改清己美再采转更单风切打白教速花带安场身车例真务具万每目至达走积示议声报斗完类八离华名确才科张信马节话米整空元况今集温传土许步群广石记需段研界拉林律叫且究观越织装影算低持音众书布复容儿须际商非验连断深难近矿千周委素技备半办青省列习响约支般史感劳便团往酸历市克何除消构府称太准精值号率族维划选标写存候毛亲快效斯院查江型眼王按格养易置派层片始却专状育厂京识适属圆包火住调满县局照参红细引听该铁价严龙飞').split('').slice(0, 160).map(ch => (
               <button key={ch} type="button" className="char-cell" onClick={() => {
                 setSpecificChar(ch)
                 setMainTab('adjust')
@@ -1090,24 +1121,24 @@ export default function App() {
       <Dialog open={fontNameOpen} onOpenChange={setFontNameOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>字体内部名称</DialogTitle>
-            <DialogDescription>阅读软件、字体 App 中显示的名称，与下载文件名无关。</DialogDescription>
+            <DialogTitle>{gt('字体内部名称')}</DialogTitle>
+            <DialogDescription>{gt('阅读软件、字体 App 中显示的名称，与下载文件名无关。')}</DialogDescription>
           </DialogHeader>
           <div className="mt-4 space-y-3">
-            <label className="block text-xs">家族名
+            <label className="block text-xs">{gt('家族名')}
               <Input className="h-8 mt-1" value={fontMeta.family} onChange={e => setFontMeta(prev => ({ ...prev, family: e.target.value }))} />
             </label>
-            <label className="block text-xs">样式名
+            <label className="block text-xs">{gt('样式名')}
               <Input className="h-8 mt-1" value={fontMeta.style} onChange={e => setFontMeta(prev => ({ ...prev, style: e.target.value }))} />
             </label>
           </div>
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" size="sm" onClick={() => setFontNameOpen(false)}><X />取消</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setFontNameOpen(false)}><X />{gt('取消')}</Button>
             <Button type="button" size="sm" onClick={() => {
               store.setFontMeta(fontMeta.family.trim() || state.fontFamily, fontMeta.style.trim() || 'Regular')
               setFontNameOpen(false)
-              store.toast('字体名称已更新，导出时生效')
-            }}><Check />应用</Button>
+              store.toast(gt('字体名称已更新，导出时生效'))
+            }}><Check />{gt('应用')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1115,11 +1146,11 @@ export default function App() {
       <Dialog open={exportOpen} onOpenChange={open => { if (!exporting) setExportOpen(open) }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>导出字体</DialogTitle>
-            <DialogDescription>选择要生成的格式。所有处理均在本机完成，字体不会上传。</DialogDescription>
+            <DialogTitle>{gt('导出字体')}</DialogTitle>
+            <DialogDescription>{gt('选择要生成的格式。所有处理均在本机完成，字体不会上传。')}</DialogDescription>
           </DialogHeader>
           <div className="mt-4 space-y-4">
-            <label className="block text-xs">导出格式
+            <label className="block text-xs">{gt('导出格式')}
               <Select value={exportFormat} onValueChange={v => changeExportFormat(v as ExportFormat)}>
                 <SelectTrigger className="h-9 mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent position="popper" sideOffset={4}>
@@ -1131,25 +1162,25 @@ export default function App() {
             </label>
             <p className="hint !mt-1">{EXPORT_FORMATS.find(f => f.value === exportFormat)?.hint}</p>
 
-            <label className="block text-xs">文件名
+            <label className="block text-xs">{gt('文件名')}
               <div className="mt-1 flex items-center gap-2">
                 <Input className="h-9 flex-1" value={exportName} spellCheck={false}
-                  placeholder="输入导出文件名"
+                  placeholder={gt('输入导出文件名')}
                   onChange={e => { setExportName(e.target.value); setExportNameEdited(true) }} />
                 <span className="shrink-0 text-xs text-muted-foreground">{exportExtension(exportFormat)}</span>
               </div>
             </label>
             <p className="hint !mt-1">
-              可自定义文件名，扩展名由所选格式自动添加。{exportFormat === 'clockttc' && '锁屏 TTC 通常需使用系统要求的文件名（SFUISoft / ADTTime）。'}
+              {gt('可自定义文件名，扩展名由所选格式自动添加。')}{exportFormat === 'clockttc' && gt('锁屏 TTC 通常需使用系统要求的文件名（SFUISoft / ADTTime）。')}
             </p>
 
             {exportFormat === 'vf' && (
               <div className="grid grid-cols-2 gap-3">
-                <label className="block text-xs">最细端（100–400）
+                <label className="block text-xs">{gt('最细端（100–400）')}
                   <Input className="h-8 mt-1" type="number" min={100} max={400} value={vfMin}
                     onChange={e => setVfMin(Number(e.target.value))} />
                 </label>
-                <label className="block text-xs">最粗端（400–2000）
+                <label className="block text-xs">{gt('最粗端（400–2000）')}
                   <Input className="h-8 mt-1" type="number" min={400} max={2000} value={vfMax}
                     onChange={e => setVfMax(Number(e.target.value))} />
                 </label>
@@ -1157,7 +1188,7 @@ export default function App() {
             )}
 
             {exportFormat === 'clockttc' && (
-              <label className="block text-xs">锁屏适用版本
+              <label className="block text-xs">{gt('锁屏适用版本')}
                 <Select value={clockVersion} onValueChange={v => changeClockVersion(v as 'ios15' | 'ios16')}>
                   <SelectTrigger className="h-9 mt-1"><SelectValue /></SelectTrigger>
                   <SelectContent position="popper" sideOffset={4}>
@@ -1170,13 +1201,13 @@ export default function App() {
 
             {exportNote && <p className="hint">{exportNote}</p>}
             {['sfui', 'ttc', 'clockttc', 'vf'].includes(exportFormat) && (
-              <p className="hint">该格式由内置的本地字体引擎构建，首次使用需启动引擎，可能耗时数秒。</p>
+              <p className="hint">{gt('该格式由内置的本地字体引擎构建，首次使用需启动引擎，可能耗时数秒。')}</p>
             )}
           </div>
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" size="sm" disabled={exporting} onClick={() => setExportOpen(false)}><X />取消</Button>
+            <Button type="button" variant="outline" size="sm" disabled={exporting} onClick={() => setExportOpen(false)}><X />{gt('取消')}</Button>
             <Button type="button" size="sm" disabled={exporting} onClick={() => void doExport()}>
-              {exporting ? <LoaderCircle className="animate-spin" /> : <Download />}{exporting ? '导出中' : '导出'}
+              {exporting ? <LoaderCircle className="animate-spin" /> : <Download />}{exporting ? gt('导出中') : gt('导出')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1185,21 +1216,21 @@ export default function App() {
       <Dialog open={previewTextOpen} onOpenChange={setPreviewTextOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>预览文字</DialogTitle>
-            <DialogDescription>输入要预览的字符或句子，会同步显示在对比窗左右两侧。仅用于查看，不会写进字体文件。</DialogDescription>
+            <DialogTitle>{gt('预览文字')}</DialogTitle>
+            <DialogDescription>{gt('输入要预览的字符或句子，会同步显示在对比窗左右两侧。仅用于查看，不会写进字体文件。')}</DialogDescription>
           </DialogHeader>
           <div className="mt-4">
             <Textarea rows={4} className="resize-none" value={previewDraft}
-              placeholder="例如：我的爱 字体编辑 123"
+              placeholder={gt('例如：我的爱 字体编辑 123')}
               onChange={e => setPreviewDraft(e.target.value)} />
-            <p className="mt-2 text-xs text-muted-foreground">支持中文、英文、数字和符号；留空时对比窗不显示文字。</p>
+            <p className="mt-2 text-xs text-muted-foreground">{gt('支持中文、英文、数字和符号；留空时对比窗不显示文字。')}</p>
           </div>
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" size="sm" onClick={() => setPreviewTextOpen(false)}><X />取消</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setPreviewTextOpen(false)}><X />{gt('取消')}</Button>
             <Button type="button" size="sm" onClick={() => {
               store.setPreviewText(previewDraft)
               setPreviewTextOpen(false)
-            }}><Check />应用</Button>
+            }}><Check />{gt('应用')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1207,41 +1238,41 @@ export default function App() {
       <Dialog open={fontManagerOpen} onOpenChange={setFontManagerOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>导入 / 管理字体</DialogTitle>
-            <DialogDescription>用于“字体替换”：设定被替换字体与替换字体列表。</DialogDescription>
+            <DialogTitle>{gt('导入 / 管理字体')}</DialogTitle>
+            <DialogDescription>{gt('用于“字体替换”：设定被替换字体与替换字体列表。')}</DialogDescription>
           </DialogHeader>
           <div className="tool-row mt-4">
-            <Button type="button" variant="outline" size="sm" onClick={() => targetFontRef.current?.click()}><FolderOpen />选择被替换字体</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => targetFontRef.current?.click()}><FolderOpen />{gt('选择被替换字体')}</Button>
             <input ref={targetFontRef} type="file" accept=".ttf,.otf" hidden onChange={e => {
               const file = e.target.files?.[0]
-              if (file) void parseFontFile(file).then(asset => { store.setReplaceTarget(asset); store.toast('已设置被替换字体') }).catch(() => store.toast('字体解析失败'))
+              if (file) void parseFontFile(file).then(asset => { store.setReplaceTarget(asset); store.toast(gt('已设置被替换字体')) }).catch(() => store.toast(gt('字体解析失败')))
               e.target.value = ''
             }} />
-            <Button type="button" variant="outline" size="sm" onClick={() => sourceFontsRef.current?.click()}><Plus />添加替换字体</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => sourceFontsRef.current?.click()}><Plus />{gt('添加替换字体')}</Button>
             <input ref={sourceFontsRef} type="file" accept=".ttf,.otf" multiple hidden onChange={e => {
               void Promise.all(Array.from(e.target.files ?? []).map(parseFontFile)).then(assets => {
                 assets.forEach(asset => store.addReplaceFont(asset))
-                store.toast('已添加 ' + assets.length + ' 个替换字体')
-              }).catch(() => store.toast('字体解析失败'))
+                store.toast(gt('已添加 ') + assets.length + gt(' 个替换字体'))
+              }).catch(() => store.toast(gt('字体解析失败')))
               e.target.value = ''
             }} />
-            <Button type="button" variant="outline" size="sm" onClick={() => store.useCurrentAsTarget()}><Type />用主字体作为被替换字体</Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => store.useCurrentAsSource()}><Type />用主字体作为替换字体</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => store.useCurrentAsTarget()}><Type />{gt('用主字体作为被替换字体')}</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => store.useCurrentAsSource()}><Type />{gt('用主字体作为替换字体')}</Button>
           </div>
-          <p className="hint mt-4">替换字体：{state.replaceFonts.map(font => font.name).join('、') || '无'}<br />被替换字体：{state.replaceTarget ? state.replaceTarget.name : '主字体'}</p>
+          <p className="hint mt-4">{gt('替换字体：')}{state.replaceFonts.map(font => font.name).join('、') || gt('无')}<br />{gt('被替换字体：')}{state.replaceTarget ? state.replaceTarget.name : gt('主字体')}</p>
         </DialogContent>
       </Dialog>
 
       <Dialog open={quickOpen} onOpenChange={setQuickOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>快速匹配</DialogTitle>
-            <DialogDescription>按顺序为修符列表指定字符，用空格或换行分隔。</DialogDescription>
+            <DialogTitle>{gt('快速匹配')}</DialogTitle>
+            <DialogDescription>{gt('按顺序为修符列表指定字符，用空格或换行分隔。')}</DialogDescription>
           </DialogHeader>
-          <Textarea className="mt-4" rows={4} placeholder="例如在预览中用的字符：甲乙丙" value={quickText} onChange={e => setQuickText(e.target.value)} />
+          <Textarea className="mt-4" rows={4} placeholder={gt('例如在预览中用的字符：甲乙丙')} value={quickText} onChange={e => setQuickText(e.target.value)} />
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" size="sm" onClick={() => setQuickOpen(false)}><X />取消</Button>
-            <Button type="button" size="sm" onClick={applyQuickMatch}><Check />应用</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setQuickOpen(false)}><X />{gt('取消')}</Button>
+            <Button type="button" size="sm" onClick={applyQuickMatch}><Check />{gt('应用')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1249,23 +1280,23 @@ export default function App() {
       <Dialog open={swapQuickOpen} onOpenChange={setSwapQuickOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>字符互换快速匹配</DialogTitle>
-            <DialogDescription>上下两行一一对应，例如上行 abc、下行 bca 表示 a→b、b→c、c→a。</DialogDescription>
+            <DialogTitle>{gt('字符互换快速匹配')}</DialogTitle>
+            <DialogDescription>{gt('上下两行一一对应，例如上行 abc、下行 bca 表示 a→b、b→c、c→a。')}</DialogDescription>
           </DialogHeader>
           <div className="mt-4 space-y-3">
-            <label className="block text-xs">要修改的字符<Textarea className="mt-1 w-full" rows={3} value={swapFrom} onChange={e => setSwapFrom(e.target.value)} /></label>
-            <label className="block text-xs">换成哪个字符的图样<Textarea className="mt-1 w-full" rows={3} value={swapTo} onChange={e => setSwapTo(e.target.value)} /></label>
+            <label className="block text-xs">{gt('要修改的字符')}<Textarea className="mt-1 w-full" rows={3} value={swapFrom} onChange={e => setSwapFrom(e.target.value)} /></label>
+            <label className="block text-xs">{gt('换成哪个字符的图样')}<Textarea className="mt-1 w-full" rows={3} value={swapTo} onChange={e => setSwapTo(e.target.value)} /></label>
           </div>
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" size="sm" onClick={() => setSwapQuickOpen(false)}><X />取消</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setSwapQuickOpen(false)}><X />{gt('取消')}</Button>
             <Button type="button" size="sm" onClick={() => {
               const from = Array.from(swapFrom)
               const to = Array.from(swapTo)
-              if (from.length !== to.length || !from.length) { store.toast('两行字符数量需一致且不为空'); return }
+              if (from.length !== to.length || !from.length) { store.toast(gt('两行字符数量需一致且不为空')); return }
               store.setSwaps(from.map((ch, index) => ({ from: ch, to: to[index] })))
               setSwapQuickOpen(false)
-              store.toast('已生成 ' + from.length + ' 行互换')
-            }}><Check />生成互换行</Button>
+              store.toast(gt('已生成 ') + from.length + gt(' 行互换'))
+            }}><Check />{gt('生成互换行')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1273,13 +1304,13 @@ export default function App() {
       <Dialog open={!!symbolMode} onOpenChange={open => { if (!open) setSymbolMode(null) }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>新增符号</DialogTitle>
-            <DialogDescription>输入一个字符（可以是 emoji 或字体中不存在的字）。</DialogDescription>
+            <DialogTitle>{gt('新增符号')}</DialogTitle>
+            <DialogDescription>{gt('输入一个字符（可以是 emoji 或字体中不存在的字）。')}</DialogDescription>
           </DialogHeader>
-          <Input className="mt-4" value={symbolText} maxLength={2} placeholder="例如 ❅" onChange={e => setSymbolText(e.target.value)} />
+          <Input className="mt-4" value={symbolText} maxLength={2} placeholder={gt('例如 ❅')} onChange={e => setSymbolText(e.target.value)} />
           <DialogFooter className="mt-4">
-            <Button type="button" variant="outline" size="sm" onClick={() => setSymbolMode(null)}><X />取消</Button>
-            <Button type="button" size="sm" onClick={confirmSymbol}><Check />确定</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setSymbolMode(null)}><X />{gt('取消')}</Button>
+            <Button type="button" size="sm" onClick={confirmSymbol}><Check />{gt('确定')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1300,7 +1331,7 @@ export default function App() {
               },
             })
           }
-          store.toast('字形已更新')
+          store.toast(gt('字形已更新'))
         }}
       />
 

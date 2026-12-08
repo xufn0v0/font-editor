@@ -1,3 +1,4 @@
+import { gt } from '@/i18n'
 /* React 是唯一状态源；window.APP 只是给 font-engine.js 读的同步镜像。 */
 export type GlyphCommands = Record<string, unknown>[]
 
@@ -75,7 +76,7 @@ function initialState(): EditorState {
   return {
     originalBuffer: null,
     originalFont: null,
-    fontName: '字体',
+    fontName: gt('字体'),
     fontFamily: 'MyFont',
     fontStyle: 'Regular',
     edits: { global: {}, specific: {} },
@@ -86,13 +87,13 @@ function initialState(): EditorState {
     swaps: [],
     history: [],
     previews: { orig: 1, mod: 1 },
-    previewText: '我的爱 字体编辑 123 ❅ 测试',
+    previewText: gt('我的爱 字体编辑 123 ❅ 测试'),
     showBounds: false,
     notifyOn: true,
     theme: 'system',
     systemDark: false,
     background: { mode: 'theme', value: '' },
-    status: '等待导入字体',
+    status: gt('等待导入字体'),
     notice: null,
     noticeSeq: 0,
   }
@@ -346,7 +347,7 @@ class EditorStore {
       repairs: [],
       replaceFonts: [],
       replaceTarget: null,
-      status: '已加载：' + payload.name,
+      status: gt('已加载：') + payload.name,
     }), { history: true, persist: true })
   }
 

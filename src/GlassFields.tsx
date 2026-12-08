@@ -5,6 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { FIELD_DEFS } from './fieldDefs'
 import { store } from './store'
 import { useEditorState } from './useStore'
+import { gt } from '@/i18n'
 
 export default function GlassFields({ id, scope, cp, insertAfter, children }: {
   id: string
@@ -35,7 +36,7 @@ export default function GlassFields({ id, scope, cp, insertAfter, children }: {
           const current = number(def.key, fallback)
           row = (
             <div className="field-row" key={def.key}>
-              <label className="field-label">{def.label}</label>
+              <label className="field-label">{gt(def.label)}</label>
               <div className="slider-wrap">
                 <Slider
                   min={def.min ?? 0}
@@ -64,7 +65,7 @@ export default function GlassFields({ id, scope, cp, insertAfter, children }: {
           const angle = number('italicAngle', 12)
           row = (
             <div className="field-row" key={def.key}>
-              <label className="field-label">{def.label}</label>
+              <label className="field-label">{gt(def.label)}</label>
               <Checkbox checked={on} onCheckedChange={v => change(def.key, v === true)} />
               <div className="field-num-wrap">
                 <Input
@@ -85,7 +86,7 @@ export default function GlassFields({ id, scope, cp, insertAfter, children }: {
           const color = String(valueOf('color', '#000000'))
           row = (
           <div className="field-row" key={def.key}>
-            <label className="field-label">{def.label}</label>
+            <label className="field-label">{gt(def.label)}</label>
             <input
               type="color"
               className="color-input"

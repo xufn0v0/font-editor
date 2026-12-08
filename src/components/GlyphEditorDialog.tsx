@@ -1,3 +1,4 @@
+import { gt } from '@/i18n'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -165,24 +166,24 @@ export default function GlyphEditorDialog({ repair, onClose, onConfirm }: {
     <Dialog open={!!repair} onOpenChange={open => { if (!open) onClose() }}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
-          <DialogTitle>字形编辑 <span className="text-xs opacity-60">{repair?.name}</span></DialogTitle>
+          <DialogTitle>{gt('字形编辑')} <span className="text-xs opacity-60">{repair?.name}</span></DialogTitle>
         </DialogHeader>
         <div className="editor-tools mt-4">
           <div className="flex gap-1 rounded-md border bg-muted p-0.5">
             {(['brush', 'eraser', 'move'] as Tool[]).map(item => (
               <Button key={item} type="button" size="sm" variant={tool === item ? 'default' : 'ghost'}
                 onClick={() => setTool(item)}>
-                {{ brush: <><Paintbrush />画笔</>, eraser: <><Eraser />橡皮</>, move: <><Move />移动</> }[item]}
+                {{ brush: <><Paintbrush />{gt('画笔')}</>, eraser: <><Eraser />{gt('橡皮')}</>, move: <><Move />{gt('移动')}</> }[item]}
               </Button>
             ))}
           </div>
-          <label className="tool-field">颜色 <input type="color" className="color-input" value={color} onChange={e => setColor(e.target.value)} /></label>
-          <label className="tool-field">笔触 <span className="slider-wrap"><Slider min={1} max={80} value={[size]} onValueChange={v => setSize(v[0])} /></span><span className="tool-value">{size}</span></label>
-          <Button type="button" size="sm" variant="outline" onClick={() => { if (history.current.length) setCommands(history.current.pop()!) }}><Undo2 />撤销</Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => { pushHistory(); setCommands([]) }}><Eraser />清空</Button>
-          <label className="tool-field">缩放 <span className="slider-wrap"><Slider min={0.2} max={3} step={0.05} value={[scale]} onValueChange={v => setScale(v[0])} /></span><span className="tool-value">{scale.toFixed(2)}×</span></label>
-          <label className="tool-field">旋转 <span className="slider-wrap"><Slider min={-180} max={180} value={[rotate]} onValueChange={v => setRotate(v[0])} /></span><span className="tool-value">{rotate}°</span></label>
-          <label className="tool-field gap-2"><Checkbox checked={showRef} onCheckedChange={v => setShowRef(v === true)} />参考层</label>
+          <label className="tool-field">{gt('颜色')} <input type="color" className="color-input" value={color} onChange={e => setColor(e.target.value)} /></label>
+          <label className="tool-field">{gt('笔触')} <span className="slider-wrap"><Slider min={1} max={80} value={[size]} onValueChange={v => setSize(v[0])} /></span><span className="tool-value">{size}</span></label>
+          <Button type="button" size="sm" variant="outline" onClick={() => { if (history.current.length) setCommands(history.current.pop()!) }}><Undo2 />{gt('撤销')}</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => { pushHistory(); setCommands([]) }}><Eraser />{gt('清空')}</Button>
+          <label className="tool-field">{gt('缩放')} <span className="slider-wrap"><Slider min={0.2} max={3} step={0.05} value={[scale]} onValueChange={v => setScale(v[0])} /></span><span className="tool-value">{scale.toFixed(2)}×</span></label>
+          <label className="tool-field">{gt('旋转')} <span className="slider-wrap"><Slider min={-180} max={180} value={[rotate]} onValueChange={v => setRotate(v[0])} /></span><span className="tool-value">{rotate}°</span></label>
+          <label className="tool-field gap-2"><Checkbox checked={showRef} onCheckedChange={v => setShowRef(v === true)} />{gt('参考层')}</label>
         </div>
         <div className="editor-canvas-wrap mt-3">
           <canvas
@@ -196,8 +197,8 @@ export default function GlyphEditorDialog({ repair, onClose, onConfirm }: {
           />
         </div>
         <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={onClose}><X />取消</Button>
-          <Button type="button" size="sm" onClick={() => { onConfirm(commands); onClose() }}><Check />确认</Button>
+          <Button type="button" size="sm" variant="outline" onClick={onClose}><X />{gt('取消')}</Button>
+          <Button type="button" size="sm" onClick={() => { onConfirm(commands); onClose() }}><Check />{gt('确认')}</Button>
         </div>
       </DialogContent>
     </Dialog>
