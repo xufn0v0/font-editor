@@ -116,6 +116,8 @@ function ViewSelect({ value, onValueChange, options, className, ariaLabel }: {
 }
 
 const PREVIEW_OPACITY_KEY = 'zizao_preview_opacity_v1'
+const PREVIEW_VISIBLE_KEY = 'zizao_preview_visible_v1'
+const PREVIEW_BOX_KEY = 'zizao_preview_box_v1'
 
 function readPreviewOpacity() {
   try {
@@ -128,7 +130,30 @@ function readPreviewOpacity() {
   }
 }
 
+function readPreviewVisible() {
+  try {
+    const raw = localStorage.getItem(PREVIEW_VISIBLE_KEY)
+    return raw == null ? true : raw === '1'
+  } catch {
+    return true
+  }
+}
+
 type PreviewBox = { x: number; y: number; w: number; h: number }
+
+function readPreviewBox(): PreviewBox | null {
+  try {
+    const raw = localStorage.getItem(PREVIEW_BOX_KEY)
+    if (!raw) return null
+    const b = JSON.parse(raw) as Partial<PreviewBox>
+    if (['x', 'y', 'w', 'h'].every(k => Number.isFinite(b[k as keyof PreviewBox]))) {
+      return { x: b.x!, y: b.y!, w: b.w!, h: b.h! }
+    }
+  } catch {
+    /* 忽略损坏数据 */
+  }
+  return null
+}
 
 /** 系统窗口式浮动预览窗：浅色标题栏 + 透明度/最小化/最大化/关闭，可拖动、可调整大小。 */
 function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zoomValue, onZoomChange, children }: {
@@ -150,7 +175,7 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
     const h = clamp(b.h, 160, vh - m * 2)
     return { x: clamp(b.x, 0, vw - w), y: clamp(b.y, 0, vh - 40), w, h }
   }
-  const [box, setBox] = useState<PreviewBox>(() => fitToViewport({
+  const [box, setBox] = useState<PreviewBox>(() => fitToViewport(readPreviewBox() ?? {
     x: Math.max(12, Math.round((window.innerWidth - 640) / 2)),
     y: 120,
     w: 640,
@@ -199,9 +224,12 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
     el.style.width = `${next.w}px`
     el.style.height = `${open ? next.h : 36}px`
   }
-  const commitBox = (next: typeof box) => {
+  const commitBox = (next: typeof box, persist = true) => {
     boxRef.current = next
     setBox(next)
+    if (persist) {
+      try { localStorage.setItem(PREVIEW_BOX_KEY, JSON.stringify(next)) } catch { /* 忽略存储异常 */ }
+    }
   }
 
   const onDragDown = (e: ReactMouseEvent) => {
@@ -262,11 +290,13 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
 
   const toggleMaximize = () => {
     if (maximized) {
-      commitBox(restoreBox.current ?? boxRef.current)
+      const restored = restoreBox.current ?? boxRef.current
+      commitBox(restored)
       setMaximized(false)
     } else {
       restoreBox.current = boxRef.current
-      commitBox({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight })
+      // 全屏尺寸不写入存储：刷新后仍按记忆的普通窗口位置/大小恢复
+      commitBox({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }, false)
       setMaximized(true)
     }
   }
@@ -538,7 +568,7 @@ export default function App() {
   const [previewTextOpen, setPreviewTextOpen] = useState(false)
   const [previewDraft, setPreviewDraft] = useState('')
   const [previewOpen, setPreviewOpen] = useState(true)
-  const [previewVisible, setPreviewVisible] = useState(true)
+  const [previewVisible, setPreviewVisible] = useState(readPreviewVisible)
   const compareStageRef = useRef<HTMLDivElement | null>(null)
   const [comparePos, setComparePos] = useState(50)
   const [helpOpen, setHelpOpen] = useState(false)
@@ -580,6 +610,11 @@ export default function App() {
     const frame = requestAnimationFrame(() => renderPreview())
     return () => cancelAnimationFrame(frame)
   }, [state.previewText, state.showBounds, state.previews, state.edits, state.overrides, state.originalFont])
+
+  // 预览窗口显隐持久化：状态栏开关与浮窗关闭按钮都会改 previewVisible，统一在此落盘。
+  useEffect(() => {
+    try { localStorage.setItem(PREVIEW_VISIBLE_KEY, previewVisible ? '1' : '0') } catch { /* 忽略存储异常 */ }
+  }, [previewVisible])
 
   // 浮动窗口尺寸变化时按新宽度重新排版，避免画布沿用旧宽度导致文字裁切或留白。
   useEffect(() => {

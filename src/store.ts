@@ -69,6 +69,25 @@ export type Config = {
 
 type CommitOptions = { history?: boolean; persist?: boolean }
 
+/** 写入 localStorage 的用户偏好；所有写入点共用，避免切换主题/背景时漏字段。 */
+type PersistedState = Pick<EditorState,
+  'edits' | 'overrides' | 'repairs' | 'swaps' | 'theme' | 'background' |
+  'showBounds' | 'notifyOn' | 'previewText'>
+
+function persistedPayload(s: EditorState): PersistedState {
+  return {
+    edits: s.edits,
+    overrides: s.overrides,
+    repairs: s.repairs,
+    swaps: s.swaps,
+    theme: s.theme,
+    background: s.background,
+    showBounds: s.showBounds,
+    notifyOn: s.notifyOn,
+    previewText: s.previewText,
+  }
+}
+
 const SYMBOL_CHARS = '！？。，、；：“”‘’（）【】《》—…·,.!?;:()"\'[]{}<>-_=+/\\@#$%^&*|~`'
 const QUOTE_PAIRS: [string, string][] = [['“', '”'], ['‘', '’'], ['"', '"'], ["'", "'"]]
 
@@ -261,6 +280,9 @@ class EditorStore {
           theme,
           systemDark: this.prefersDark(),
           background,
+          showBounds: typeof saved.showBounds === 'boolean' ? saved.showBounds : this.state.showBounds,
+          notifyOn: typeof saved.notifyOn === 'boolean' ? saved.notifyOn : this.state.notifyOn,
+          previewText: typeof saved.previewText === 'string' ? saved.previewText : this.state.previewText,
         }
       }
     } catch {
@@ -276,14 +298,7 @@ class EditorStore {
   saveLocal() {
     const s = this.state
     try {
-      localStorage.setItem('zizao_state_v1', JSON.stringify({
-        edits: s.edits,
-        overrides: s.overrides,
-        repairs: s.repairs,
-        swaps: s.swaps,
-        theme: s.theme,
-        background: s.background,
-      }))
+      localStorage.setItem('zizao_state_v1', JSON.stringify(persistedPayload(s)))
     } catch {
       /* 忽略存储异常 */
     }
@@ -298,15 +313,15 @@ class EditorStore {
   }
 
   setPreviewText(previewText: string) {
-    this.commit(() => ({ previewText }))
+    this.commit(() => ({ previewText }), { persist: true })
   }
 
   setShowBounds(showBounds: boolean) {
-    this.commit(() => ({ showBounds }))
+    this.commit(() => ({ showBounds }), { persist: true })
   }
 
-  setNotifyOn(notifyOn: boolean) {
-    this.commit(() => ({ notifyOn }))
+  setNotifyOn = (notifyOn: boolean) => {
+    this.commit(() => ({ notifyOn }), { persist: true })
   }
 
   setZoom(target: 'orig' | 'mod', value: number) {
@@ -319,10 +334,7 @@ class EditorStore {
     this.state = { ...this.state, theme, systemDark: this.prefersDark() }
     this.applyTheme()
     this.emitTheme()
-    try { localStorage.setItem('zizao_state_v1', JSON.stringify({
-      edits: this.state.edits, overrides: this.state.overrides, repairs: this.state.repairs,
-      swaps: this.state.swaps, theme: this.state.theme, background: this.state.background,
-    })) } catch { /* 忽略存储异常 */ }
+    try { localStorage.setItem('zizao_state_v1', JSON.stringify(persistedPayload(this.state))) } catch { /* 忽略存储异常 */ }
   }
 
   /** 设置页面背景。与主题类似，直接改根节点样式，不触发整棵组件树重渲染。 */
@@ -330,10 +342,7 @@ class EditorStore {
     this.state = { ...this.state, background }
     this.applyBackground()
     this.emitTheme()
-    try { localStorage.setItem('zizao_state_v1', JSON.stringify({
-      edits: this.state.edits, overrides: this.state.overrides, repairs: this.state.repairs,
-      swaps: this.state.swaps, theme: this.state.theme, background: this.state.background,
-    })) } catch { /* 忽略存储异常 */ }
+    try { localStorage.setItem('zizao_state_v1', JSON.stringify(persistedPayload(this.state))) } catch { /* 忽略存储异常 */ }
   }
 
   setFontLoaded(payload: { buffer: ArrayBuffer; font: unknown; name: string; family: string }) {
