@@ -112,7 +112,8 @@ function initialState(): EditorState {
     theme: 'system',
     systemDark: false,
     background: { mode: 'theme', value: '' },
-    status: gt('等待导入字体'),
+    // 状态存中文 key，显示时再 gt()：否则切语言后这里会停留在初始语言。
+    status: '等待导入字体',
     notice: null,
     noticeSeq: 0,
   }
@@ -356,7 +357,7 @@ class EditorStore {
       repairs: [],
       replaceFonts: [],
       replaceTarget: null,
-      status: gt('已加载：') + payload.name,
+      status: '已加载：' + payload.name,
     }), { history: true, persist: true })
   }
 

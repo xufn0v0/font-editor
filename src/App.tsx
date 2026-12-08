@@ -55,6 +55,13 @@ function getExportFormats(): { value: ExportFormat; label: string; hint: string 
 
 type SymbolMode = { kind: 'create' } | { kind: 'assign'; ids: string[] } | null
 
+/** 状态栏文案在 store 里保留中文 key，显示时按当前语言翻译；带文件名的情况只翻译前缀。 */
+function displayStatus(status: string) {
+  const loadedPrefix = '已加载：'
+  if (status.startsWith(loadedPrefix)) return gt(loadedPrefix) + status.slice(loadedPrefix.length)
+  return gt(status)
+}
+
 /** 纯图标按钮统一带文字 tooltip，避免「只有图标不知道干什么」。 */
 function IconButton({ label, children, ...props }: ComponentProps<typeof Button> & {
   label: string
@@ -842,7 +849,7 @@ export default function App() {
           <Tooltip>
             <TooltipTrigger asChild>
               <button type="button" className={'status-pill status-pill-edit' + (state.originalFont ? ' ok' : '')} onClick={openFontName}>
-                {state.status}<Pencil />
+                {displayStatus(state.status)}<Pencil />
               </button>
             </TooltipTrigger>
             <TooltipContent>{gt('编辑字体名称')}</TooltipContent>

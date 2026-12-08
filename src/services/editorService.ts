@@ -150,7 +150,7 @@ export async function importFont(file: File) {
     store.setFontLoaded({ buffer: asset.buffer, font: asset.font, name: asset.name, family })
     store.toast(gt('字体导入成功'))
   } catch {
-    store.setStatus(gt('字体解析失败'))
+    store.setStatus('字体解析失败')
     store.toast(gt('无法解析该字体文件（仅支持 TTF/OTF）'))
   }
 }
