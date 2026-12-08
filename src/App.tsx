@@ -1,0 +1,1328 @@
+import { useEffect, useRef, useState, type ComponentProps, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Popover, PopoverContent, PopoverTrigger,
+} from '@/components/ui/popover'
+import { Separator } from '@/components/ui/separator'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Switch } from '@/components/ui/switch'
+import { Slider } from '@/components/ui/slider'
+import { Toaster, toast } from '@/components/ui/sonner'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  AlignCenter, ArrowLeftRight, ArrowRight, Check, CircleHelp, Download, Droplets,
+  Ellipsis, Eraser, FileDown, FolderOpen, GripVertical, ImageDown, ImagePlus, Library, List, LoaderCircle,
+  Maximize2, Minimize2, Minus, Monitor, Moon, Palette, PenLine, Pencil, Plus, RefreshCw, Replace, Save,
+  Search, SlidersHorizontal, Sun, Trash2, Type, Undo2, Upload, WandSparkles, X, ZoomIn,
+} from 'lucide-react'
+import GlassFields from '@/GlassFields'
+import GlyphEditorDialog from '@/components/GlyphEditorDialog'
+import DrawDialog from '@/components/DrawDialog'
+import { store, cpOf, type GlyphCommands } from '@/store'
+import { useEditorState, useTheme } from '@/useStore'
+import {
+  commandsFromSvg, commandsFromImage, createSymbol, defaultExportBase, downloadConfig, downloadTarget,
+  execReplace, execSwap, exportExtension, exportFont, exportPreviewImage, importFont, loadConfigFile, makeRepair,
+  parseFontFile, renderPreview, traceFallback, traceImage,
+  type ExportFormat,
+} from '@/services/editorService'
+
+const EXPORT_FORMATS: { value: ExportFormat; label: string; hint: string }[] = [
+  { value: 'ttf', label: 'TTF 标准字体', hint: '普通静态 TrueType 字体，通用性最好' },
+  { value: 'vf', label: 'VF 可变字体', hint: '带连续粗细轴，可在此设置最细/最粗端点' },
+  { value: 'sfui', label: 'SFUI 系统字体', hint: '按 iOS 系统字体结构重建，用于替换系统 UI 字体' },
+  { value: 'ttc', label: 'TTC 字体合集', hint: '多字面合集，用于替换系统中文主字体' },
+  { value: 'clockttc', label: '锁屏 TTC', hint: '锁屏时钟合集，仅取数字的 0–9 与冒号' },
+]
+
+type SymbolMode = { kind: 'create' } | { kind: 'assign'; ids: string[] } | null
+
+/** 纯图标按钮统一带文字 tooltip，避免「只有图标不知道干什么」。 */
+function IconButton({ label, children, ...props }: ComponentProps<typeof Button> & {
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button type="button" variant="outline" size="icon-sm" aria-label={label} {...props}>
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** 导出进度通知：标题 + 百分比 + 进度条，随引擎分阶段回调刷新。 */
+function ExportProgressToast({ value }: { value: number }) {
+  const percent = Math.round(value * 100)
+  return (
+    <div className="export-progress-toast">
+      <div className="export-progress-head">
+        <LoaderCircle className="animate-spin" />
+        <span>正在生成字体</span>
+        <span className="export-progress-pct">{percent}%</span>
+      </div>
+      <div className="export-progress-track">
+        <div className="export-progress-bar" style={{ width: percent + '%' }} />
+      </div>
+    </div>
+  )
+}
+
+/** 视图下拉：当前项的图标 + 名称常驻显示，选项里可带图标与角标。 */
+function ViewSelect({ value, onValueChange, options, className, ariaLabel }: {
+  value: string
+  onValueChange: (value: string) => void
+  options: { value: string; label: string; icon: ReactNode; badge?: ReactNode }[]
+  className?: string
+  ariaLabel: string
+}) {
+  const current = options.find(o => o.value === value)
+  return (
+    <Select value={value} onValueChange={onValueChange}>
+      <SelectTrigger className={`bg-card dark:bg-card dark:hover:bg-card ${className ?? ''}`} aria-label={ariaLabel}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          {current?.icon}
+          <span className="truncate">{current?.label}</span>
+          {current?.badge}
+        </span>
+      </SelectTrigger>
+      <SelectContent position="popper" sideOffset={4}>
+        {options.map(o => (
+          <SelectItem key={o.value} value={o.value}>
+            <span className="flex items-center gap-1.5">{o.icon}{o.label}{o.badge}</span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+const PREVIEW_OPACITY_KEY = 'zizao_preview_opacity_v1'
+
+function readPreviewOpacity() {
+  try {
+    const raw = localStorage.getItem(PREVIEW_OPACITY_KEY)
+    if (raw == null) return 100
+    const value = Number(raw)
+    return Number.isFinite(value) ? Math.min(100, Math.max(25, Math.round(value))) : 100
+  } catch {
+    return 100
+  }
+}
+
+type PreviewBox = { x: number; y: number; w: number; h: number }
+
+/** 系统窗口式浮动预览窗：浅色标题栏 + 透明度/最小化/最大化/关闭，可拖动、可调整大小。 */
+function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zoomValue, onZoomChange, children }: {
+  title: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onClose: () => void
+  onExportImage?: () => void
+  zoomValue: number
+  onZoomChange: (value: number) => void
+  children: ReactNode
+}) {
+  const [zoomOpen, setZoomOpen] = useState(false)
+  const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max))
+  // 让窗口尺寸/位置始终落在视口内：窄屏下默认宽度按视口收窄，避免超出被裁切。
+  const fitToViewport = (b: PreviewBox): PreviewBox => {
+    const vw = window.innerWidth, vh = window.innerHeight, m = 12
+    const w = clamp(b.w, 200, vw - m * 2)
+    const h = clamp(b.h, 160, vh - m * 2)
+    return { x: clamp(b.x, 0, vw - w), y: clamp(b.y, 0, vh - 40), w, h }
+  }
+  const [box, setBox] = useState<PreviewBox>(() => fitToViewport({
+    x: Math.max(12, Math.round((window.innerWidth - 640) / 2)),
+    y: 120,
+    w: 640,
+    h: 400,
+  }))
+  const [maximized, setMaximized] = useState(false)
+  const [opacity, setOpacity] = useState(readPreviewOpacity)
+  const cardRef = useRef<HTMLDivElement | null>(null)
+  const boxRef = useRef(box)
+  const restoreBox = useRef<typeof box | null>(null)
+  const drag = useRef<{ dx: number; dy: number; box: typeof box } | null>(null)
+  const resize = useRef<{ x: number; y: number; left: number; top: number; w: number; h: number } | null>(null)
+
+  // 透明度只改 DOM 样式并本地保存：不进入全局 store，避免滑块拖动时重渲染整个编辑区。
+  const changeOpacity = (value: number) => {
+    const next = Math.min(100, Math.max(25, Math.round(value)))
+    setOpacity(next)
+    if (cardRef.current) cardRef.current.style.opacity = String(next / 100)
+    try { localStorage.setItem(PREVIEW_OPACITY_KEY, String(next)) } catch { /* 忽略存储异常 */ }
+  }
+  useEffect(() => {
+    if (cardRef.current) cardRef.current.style.opacity = String(opacity / 100)
+  }, [opacity])
+
+  // 视口变化（旋转屏幕 / 拖窄浏览器）时把窗口收回可视范围，避免变窄后超出被裁切。
+  useEffect(() => {
+    const onResize = () => {
+      if (maximized) return
+      const fitted = fitToViewport(boxRef.current)
+      if (fitted.w !== boxRef.current.w || fitted.h !== boxRef.current.h || fitted.x !== boxRef.current.x || fitted.y !== boxRef.current.y) {
+        commitBox(fitted)
+      }
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+    // fitToViewport / commitBox 仅依赖 ref 与 setBox，无需进依赖数组
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [maximized])
+
+  // 拖动过程直接改 DOM 样式，不触发 React 重渲染，避免快速拖动时整页闪烁。
+  const applyBox = (next: typeof box) => {
+    boxRef.current = next
+    const el = cardRef.current
+    if (!el) return
+    el.style.transform = `translate3d(${next.x}px, ${next.y}px, 0)`
+    el.style.width = `${next.w}px`
+    el.style.height = `${open ? next.h : 36}px`
+  }
+  const commitBox = (next: typeof box) => {
+    boxRef.current = next
+    setBox(next)
+  }
+
+  const onDragDown = (e: ReactMouseEvent) => {
+    if ((e.target as HTMLElement).closest('button') || maximized) return
+    const start = boxRef.current
+    drag.current = { dx: e.clientX - start.x, dy: e.clientY - start.y, box: start }
+    const move = (ev: MouseEvent) => {
+      if (!drag.current) return
+      const d = drag.current
+      applyBox({
+        ...d.box,
+        x: clamp(ev.clientX - d.dx, 0, window.innerWidth - d.box.w),
+        y: clamp(ev.clientY - d.dy, 0, window.innerHeight - 40),
+      })
+    }
+    const up = () => {
+      if (drag.current) commitBox(boxRef.current)
+      drag.current = null
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
+  const onResizeDown = (e: ReactMouseEvent, edge: 'left' | 'right' | 'corner' = 'corner') => {
+    e.stopPropagation()
+    const start = boxRef.current
+    resize.current = { x: e.clientX, y: e.clientY, left: start.x, top: start.y, w: start.w, h: start.h }
+    const move = (ev: MouseEvent) => {
+      if (!resize.current) return
+      const r = resize.current
+      const dx = ev.clientX - r.x
+      const base = { x: r.left, y: r.top, w: r.w, h: r.h }
+      if (edge === 'right') {
+        applyBox({ ...base, w: clamp(r.w + dx, 320, window.innerWidth - r.left - 12) })
+      } else if (edge === 'left') {
+        const right = r.left + r.w
+        const x = clamp(r.left + dx, 0, right - 320)
+        applyBox({ ...base, x, w: clamp(right - x, 320, window.innerWidth - x - 12) })
+      } else {
+        applyBox({
+          ...base,
+          w: clamp(r.w + dx, 320, window.innerWidth - r.left - 12),
+          h: clamp(r.h + ev.clientY - r.y, 200, window.innerHeight - r.top - 12),
+        })
+      }
+    }
+    const up = () => {
+      if (resize.current) commitBox(boxRef.current)
+      resize.current = null
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
+  const toggleMaximize = () => {
+    if (maximized) {
+      commitBox(restoreBox.current ?? boxRef.current)
+      setMaximized(false)
+    } else {
+      restoreBox.current = boxRef.current
+      commitBox({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight })
+      setMaximized(true)
+    }
+  }
+
+  return (
+    <Card ref={cardRef} className="floating-preview"
+      style={{
+        left: 0, top: 0,
+        transform: `translate3d(${box.x}px, ${box.y}px, 0)`,
+        width: box.w, height: open ? box.h : 36,
+      }}>
+      <div className="window-titlebar" onMouseDown={onDragDown}>
+        <span className="window-title">{title}</span>
+        <div className="window-controls" onMouseDown={e => e.stopPropagation()}>
+          <Popover open={zoomOpen} onOpenChange={setZoomOpen}>
+            <PopoverTrigger asChild>
+              <button type="button" className="window-control window-control-zoom" aria-label="预览缩放">
+                <ZoomIn /><span className="window-control-zoom-val">{zoomValue.toFixed(1)}×</span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-56" align="end" sideOffset={6}>
+              <div className="mb-2 flex items-center justify-between text-xs">
+                <span className="font-medium">预览缩放</span>
+                <span className="text-muted-foreground tabular-nums">{zoomValue.toFixed(1)}×</span>
+              </div>
+              <Slider min={0.5} max={3} step={0.1} value={[zoomValue]}
+                onValueChange={v => onZoomChange(v[0])} />
+            </PopoverContent>
+          </Popover>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" className="window-control" aria-label="窗口透明度"><Droplets /></button>
+            </PopoverTrigger>
+            <PopoverContent className="w-56" align="end" sideOffset={6}>
+              <div className="mb-2 flex items-center justify-between text-xs">
+                <span className="font-medium">窗口透明度</span>
+                <span className="text-muted-foreground tabular-nums">{opacity}%</span>
+              </div>
+              <Slider min={25} max={100} step={5} value={[opacity]}
+                onValueChange={v => changeOpacity(v[0])} />
+              <div className="mt-3 flex gap-1">
+                {[100, 80, 60].map(p => (
+                  <Button key={p} type="button" size="xs" variant={opacity === p ? 'secondary' : 'ghost'}
+                    className="flex-1" onClick={() => changeOpacity(p)}>{p}%</Button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+          {onExportImage && (
+            <button type="button" className="window-control" aria-label="导出预览图片" onClick={onExportImage}><ImageDown /></button>
+          )}
+          <button type="button" className="window-control" aria-label={open ? '最小化' : '还原内容'}
+            onClick={() => open ? onOpenChange(false) : (onOpenChange(true), setMaximized(false), commitBox(restoreBox.current ?? boxRef.current))}>
+            <Minus />
+          </button>
+          <button type="button" className="window-control" aria-label={maximized ? '还原' : '最大化'}
+            onClick={toggleMaximize}>{maximized ? <Minimize2 /> : <Maximize2 />}</button>
+          <button type="button" className="window-control window-control-close" aria-label="关闭"
+            onClick={onClose}><X /></button>
+        </div>
+      </div>
+      {open && (
+        <>
+          <div className="float-body">{children}</div>
+          {!maximized && (
+            <>
+              <span className="float-resize-edge float-resize-left" aria-label="向左调整窗口宽度"
+                onMouseDown={e => onResizeDown(e, 'left')} />
+              <span className="float-resize-edge float-resize-right" aria-label="向右调整窗口宽度"
+                onMouseDown={e => onResizeDown(e, 'right')} />
+              <span className="float-resize" aria-label="调整窗口大小" onMouseDown={e => onResizeDown(e, 'corner')}><GripVertical /></span>
+            </>
+          )}
+        </>
+      )}
+    </Card>
+  )
+}
+
+/** 合并后的配色按钮：只显示当前模式图标，点击依次切换浅色 → 深色 → 跟随系统。 */
+function ThemeControl() {
+  const { theme, systemDark } = useTheme()
+  const modes = ['light', 'dark', 'system'] as const
+  const labels = {
+    light: '浅色',
+    dark: '深色',
+    system: '跟随系统（当前' + (systemDark ? '深色' : '浅色') + '）',
+  }
+  const Icon = theme === 'dark' ? Moon : theme === 'system' ? Monitor : Sun
+  const next = () => store.setTheme(modes[(modes.indexOf(theme) + 1) % modes.length])
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button type="button" variant="outline" size="icon-sm"
+          aria-label={'配色：' + labels[theme] + '，点击切换'}
+          onClick={next}>
+          <Icon />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>配色：{labels[theme]} · 点击切换</TooltipContent>
+    </Tooltip>
+  )
+}
+
+const BG_PRESETS: { label: string; value: string }[] = [
+  { label: '暖白', value: '#f5f1ea' },
+  { label: '雾灰', value: '#e8eaed' },
+  { label: '墨黑', value: '#1f2023' },
+  { label: '藏蓝', value: '#1b2a4a' },
+  { label: '晨曦', value: 'linear-gradient(135deg,#f6d365,#fda085)' },
+  { label: '薄荷', value: 'linear-gradient(135deg,#a8edea,#fed6e3)' },
+  { label: '极光', value: 'linear-gradient(135deg,#4facfe,#00f2fe)' },
+  { label: '暮紫', value: 'linear-gradient(135deg,#667eea,#764ba2)' },
+  { label: '深空', value: 'linear-gradient(135deg,#232526,#414345)' },
+]
+
+/** 把图片压到长边 ≤1600、JPEG 0.82，控制 data URL 体积，避免撑爆 localStorage。 */
+function compressImageFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.onload = () => {
+      const raw = String(reader.result || '')
+      const img = new Image()
+      img.onerror = () => resolve(raw) // 解码失败时退回原始数据
+      img.onload = () => {
+        const maxSide = 1600
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
+        const w = Math.max(1, Math.round(img.width * scale))
+        const h = Math.max(1, Math.round(img.height * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = w; canvas.height = h
+        const ctx = canvas.getContext('2d')
+        if (!ctx) { resolve(raw); return }
+        ctx.drawImage(img, 0, 0, w, h)
+        resolve(canvas.toDataURL('image/jpeg', 0.82))
+      }
+      img.src = raw
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+/** 图片背景层：用 <img> 渲染，绕开 CSS 自定义属性的长度限制。 */
+function PageBackgroundImage() {
+  const { background } = useTheme()
+  if (background.mode !== 'image' || !background.value) return null
+  return createPortal(
+    <div className="page-bg-image" aria-hidden="true"><img src={background.value} alt="" /></div>,
+    document.body,
+  )
+}
+
+function BackgroundControl() {
+  const { background } = useTheme()
+  const [open, setOpen] = useState(false)
+  const [color, setColor] = useState('#f5f1ea')
+  const [gradA, setGradA] = useState('#a8edea')
+  const [gradB, setGradB] = useState('#fed6e3')
+  const imageRef = useRef<HTMLInputElement>(null)
+
+  const active = (mode: string, value?: string) => background.mode === mode && (!value || background.value === value)
+  const set = (mode: 'theme' | 'color' | 'gradient', value: string) => store.setBackground({ mode, value })
+
+  const onImage = (file?: File) => {
+    if (!file) return
+    void compressImageFile(file).then(value => {
+      store.setBackground({ mode: 'image', value })
+      setOpen(false)
+    })
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" size="icon-sm" aria-label="页面背景"><Palette /></Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>页面背景</TooltipContent>
+      </Tooltip>
+      <PopoverContent className="w-72" align="end" sideOffset={6}>
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium">页面背景</span>
+          <Button type="button" variant={active('theme') ? 'secondary' : 'ghost'} size="xs"
+            onClick={() => set('theme', '')}>
+            {active('theme') && <Check />}跟随主题
+          </Button>
+        </div>
+        <div className="grid grid-cols-5 gap-2 mt-3">
+          {BG_PRESETS.map(p => (
+            <button key={p.label} type="button" title={p.label}
+              className={'bg-swatch' + (active(p.value.startsWith('#') ? 'color' : 'gradient', p.value) ? ' is-active' : '')}
+              style={{ background: p.value }} onClick={() => set(p.value.startsWith('#') ? 'color' : 'gradient', p.value)} />
+          ))}
+        </div>
+        <Separator className="my-3" />
+        <div className="flex items-center gap-2">
+          <label className="text-xs flex items-center gap-1.5 flex-1">纯色
+            <input type="color" className="color-input" value={color} onChange={e => setColor(e.target.value)} />
+          </label>
+          <Button type="button" variant="outline" size="xs" onClick={() => set('color', color)}>应用纯色</Button>
+        </div>
+        <div className="mt-3 text-xs">自定义渐变</div>
+        <div className="flex items-center gap-1.5 mt-1.5">
+          <input type="color" className="color-input" value={gradA} onChange={e => setGradA(e.target.value)} />
+          <span className="text-muted-foreground">→</span>
+          <input type="color" className="color-input" value={gradB} onChange={e => setGradB(e.target.value)} />
+          <Button type="button" variant="outline" size="xs" className="ml-auto"
+            onClick={() => set('gradient', `linear-gradient(135deg,${gradA},${gradB})`)}>应用</Button>
+        </div>
+        <Separator className="my-3" />
+        <div className="flex items-center gap-2">
+          <input ref={imageRef} type="file" accept="image/*" hidden onChange={e => {
+            onImage(e.target.files?.[0]); e.target.value = ''
+          }} />
+          <Button type="button" variant="outline" size="xs" className="flex-1"
+            onClick={() => imageRef.current?.click()}><ImagePlus />本地图片</Button>
+          {background.mode === 'image' && (
+            <Button type="button" variant="ghost" size="xs" onClick={() => set('theme', '')}>清除</Button>
+          )}
+        </div>
+        <p className="hint !mt-2">图片仅在本地使用，不会上传。</p>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+export default function App() {
+  const state = useEditorState()
+  const fontFileRef = useRef<HTMLInputElement>(null)
+  const configFileRef = useRef<HTMLInputElement>(null)
+  const imageFileRef = useRef<HTMLInputElement>(null)
+  const targetFontRef = useRef<HTMLInputElement>(null)
+  const sourceFontsRef = useRef<HTMLInputElement>(null)
+
+  const [mainTab, setMainTab] = useState('adjust')
+  const [adjustTab, setAdjustTab] = useState('global')
+  const [replaceTab, setReplaceTab] = useState('between')
+  const [previewTextOpen, setPreviewTextOpen] = useState(false)
+  const [previewDraft, setPreviewDraft] = useState('')
+  const [previewOpen, setPreviewOpen] = useState(true)
+  const [previewVisible, setPreviewVisible] = useState(true)
+  const compareStageRef = useRef<HTMLDivElement | null>(null)
+  const [comparePos, setComparePos] = useState(50)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [fontNameOpen, setFontNameOpen] = useState(false)
+  const [fontMeta, setFontMeta] = useState({ family: '', style: 'Regular' })
+  const [fontManagerOpen, setFontManagerOpen] = useState(false)
+  const [specificChar, setSpecificChar] = useState('')
+  const [batchOpen, setBatchOpen] = useState(false)
+  const [batchChars, setBatchChars] = useState('')
+  const [quickText, setQuickText] = useState('')
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [swapQuickOpen, setSwapQuickOpen] = useState(false)
+  const [swapFrom, setSwapFrom] = useState('')
+  const [swapTo, setSwapTo] = useState('')
+  const [symbolMode, setSymbolMode] = useState<SymbolMode>(null)
+  const [symbolText, setSymbolText] = useState('')
+  const [editorId, setEditorId] = useState<string | null>(null)
+  const [drawOpen, setDrawOpen] = useState(false)
+  const [swapFont, setSwapFont] = useState('main')
+  const [exporting, setExporting] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('ttf')
+  const [clockVersion, setClockVersion] = useState<'ios15' | 'ios16'>('ios16')
+  const [exportName, setExportName] = useState('')
+  const [exportNameEdited, setExportNameEdited] = useState(false)
+  const [vfMin, setVfMin] = useState(100)
+  const [vfMax, setVfMax] = useState(900)
+  const [exportNote, setExportNote] = useState('')
+
+  const specificCp = cpOf(specificChar)
+  const editorRepair = state.repairs.find(item => item.id === editorId) ?? null
+  const swapOptions = [
+    { value: 'main', label: state.fontName + '（主字体）' },
+    ...state.replaceFonts.map((font, index) => ({ value: 'font-' + index, label: font.name })),
+  ]
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => renderPreview())
+    return () => cancelAnimationFrame(frame)
+  }, [state.previewText, state.showBounds, state.previews, state.edits, state.overrides, state.originalFont])
+
+  // 浮动窗口尺寸变化时按新宽度重新排版，避免画布沿用旧宽度导致文字裁切或留白。
+  useEffect(() => {
+    if (!previewVisible || !previewOpen) return
+    const stage = compareStageRef.current
+    if (!stage || typeof ResizeObserver === 'undefined') return
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => renderPreview())
+    })
+    observer.observe(stage)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [previewVisible, previewOpen])
+
+  useEffect(() => {
+    if (!state.notice || !state.notifyOn) return
+    toast(state.notice.text, { description: '字造 · 本地处理' })
+  }, [state.notice, state.notifyOn])
+
+  const startCompareDrag = (e: ReactMouseEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return
+    const stage = e.currentTarget as HTMLElement
+    const move = (ev: MouseEvent) => {
+      const r = stage.getBoundingClientRect()
+      const pct = ((ev.clientX - r.left) / r.width) * 100
+      setComparePos(Math.min(100, Math.max(0, pct)))
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+    }
+    move(e.nativeEvent)
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
+  const undo = () => {
+    if (store.undo()) store.toast('已撤销上一步')
+    else store.toast('没有可撤销的操作')
+  }
+
+  const addRepairs = async (files: File[]) => {
+    if (!state.originalFont) { store.toast('请先导入字体'); return }
+    const upm = (state.originalFont as { unitsPerEm: number }).unitsPerEm
+    const created = []
+    for (const file of files) {
+      try {
+        const { commands, dataURL } = await commandsFromImage(file)
+        const repair = makeRepair(file.name.replace(/\.[a-z]+$/i, ''), commands, dataURL, upm)
+        if (repair) created.push(repair)
+      } catch {
+        store.toast('处理失败：' + file.name)
+      }
+    }
+    if (!created.length) { store.toast('没有识别到有效轮廓'); return }
+    store.addRepairs(created)
+    setSymbolMode({ kind: 'assign', ids: created.map(item => item.id) })
+    setSymbolText('')
+    store.toast('已导入 ' + created.length + ' 个修符')
+  }
+
+  const addDrawnRepair = async (dataURL: string) => {
+    const upm = ((state.originalFont as { unitsPerEm: number } | null)?.unitsPerEm) ?? 1000
+    const svg = await traceImage(dataURL)
+    let commands = commandsFromSvg(svg)
+    if (!commands.length) commands = await traceFallback(dataURL)
+    const repair = makeRepair('画板', commands, dataURL, upm)
+    if (!repair) { store.toast('画板未识别到有效轮廓'); return }
+    store.addRepairs([repair])
+    setSymbolMode({ kind: 'assign', ids: [repair.id] })
+    setSymbolText('')
+    store.toast('画板已加入修符')
+  }
+
+  const confirmSymbol = () => {
+    const ch = Array.from(symbolText)[0]
+    if (!ch) { store.toast('请输入字符'); return }
+    if (symbolMode?.kind === 'create') {
+      createSymbol(ch)
+    } else if (symbolMode?.kind === 'assign') {
+      const [id, ...rest] = symbolMode.ids
+      store.assignChar(id, ch)
+      if (rest.length) {
+        setSymbolMode({ kind: 'assign', ids: rest })
+        setSymbolText('')
+        return
+      }
+    }
+    setSymbolMode(null)
+  }
+
+  const applyQuickMatch = () => {
+    const chars = Array.from(quickText).filter(ch => ch.trim())
+    if (chars.length !== state.repairs.length) {
+      store.toast('字符数量需与修符数量一致（' + state.repairs.length + '）')
+      return
+    }
+    state.repairs.forEach((repair, index) => store.assignChar(repair.id, chars[index]))
+    setQuickOpen(false)
+    store.toast('已匹配')
+  }
+
+  const doExport = async () => {
+    if (exporting) return
+    const format = exportFormat
+    if (format === 'vf' && (!Number.isInteger(vfMin) || !Number.isInteger(vfMax) ||
+        vfMin < 100 || vfMin > 400 || vfMax < 400 || vfMax > 2000 || vfMin >= vfMax)) {
+      store.toast('端点范围需满足 100 ≤ 最细 ≤ 400 ≤ 最粗 ≤ 2000，且最细小于最粗')
+      return
+    }
+    setExporting(true)
+    setExportNote('')
+    const id = 'export-progress'
+    const notifyProgress = (value: number) => {
+      toast.custom(() => <ExportProgressToast value={value} />, {
+        id,
+        duration: Infinity,
+        dismissible: false,
+      })
+    }
+    notifyProgress(0)
+    try {
+      await exportFont(
+        { format, clockVersion, vfRange: { min: vfMin, max: vfMax }, fileName: exportName.trim() },
+        notifyProgress,
+        setExportNote,
+      )
+      setExportOpen(false)
+    } catch {
+      // 服务层已弹出失败通知；保留弹窗方便重试。
+    } finally {
+      toast.dismiss(id)
+      setExporting(false)
+      setExportNote('')
+    }
+  }
+
+  const changeExportFormat = (value: ExportFormat) => {
+    setExportFormat(value)
+    if (!exportNameEdited) setExportName(defaultExportBase(value, clockVersion))
+  }
+
+  const changeClockVersion = (value: 'ios15' | 'ios16') => {
+    setClockVersion(value)
+    if (!exportNameEdited && exportFormat === 'clockttc') setExportName(defaultExportBase(exportFormat, value))
+  }
+
+  const openExport = () => {
+    setExportNote('')
+    setExportName(defaultExportBase(exportFormat, clockVersion))
+    setExportNameEdited(false)
+    setExportOpen(true)
+  }
+
+  const openFontName = () => {
+    setFontMeta({ family: state.fontFamily, style: state.fontStyle })
+    setFontNameOpen(true)
+  }
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Toaster position="bottom-center" richColors />
+      <PageBackgroundImage />
+
+      <div className="app-shell">
+        <Card className="topbar">
+          <CardContent className="flex items-center justify-between gap-4 p-0 flex-wrap">
+            <div className="brand">
+              <span className="brand-mark">字</span>
+              <div>
+                <h1>字造 <small>字体编辑工坊</small></h1>
+              </div>
+            </div>
+            <div className="top-actions">
+              <div className="top-actions-utils">
+              <IconButton label="导入字体" onClick={() => fontFileRef.current?.click()}><Upload /></IconButton>
+              <IconButton label="导出字体" onClick={openExport} disabled={exporting}><Download /></IconButton>
+              <IconButton label="撤销" onClick={undo}><Undo2 /></IconButton>
+              <ThemeControl />
+              <BackgroundControl />
+              <IconButton label="使用帮助" onClick={() => setHelpOpen(true)}><CircleHelp /></IconButton>
+              <DropdownMenu>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <Button type="button" variant="outline" size="icon-sm" aria-label="更多"><Ellipsis /></Button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>更多</TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={downloadConfig}><Save />保存配置</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => configFileRef.current?.click()}><FolderOpen />载入配置</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search />字符速查</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              </div>
+              <input ref={fontFileRef} type="file" accept=".ttf,.otf" hidden onChange={e => {
+                const file = e.target.files?.[0]
+                if (file) void importFont(file)
+                e.target.value = ''
+              }} />
+              <input ref={configFileRef} type="file" accept=".json" hidden onChange={e => {
+                const file = e.target.files?.[0]
+                if (file) void loadConfigFile(file)
+                e.target.value = ''
+              }} />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="statusbar">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" className={'status-pill status-pill-edit' + (state.originalFont ? ' ok' : '')} onClick={openFontName}>
+                {state.status}<Pencil />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>编辑字体名称</TooltipContent>
+          </Tooltip>
+          <span className="status-sep" />
+          <Button type="button" variant="outline" size="sm" className="preview-text-btn"
+            onClick={() => { setPreviewDraft(state.previewText); setPreviewTextOpen(true) }}>
+            <Type />预览文字
+            <span className="preview-text-detail">{state.previewText || '（空）'}</span>
+            <Pencil />
+          </Button>
+          <label className="inline-check gap-2">
+            <Checkbox checked={state.showBounds} onCheckedChange={v => store.setShowBounds(v === true)} />显示边界
+          </label>
+          <Button type="button" variant="outline" size="sm" onClick={() => renderPreview()}><RefreshCw />刷新预览</Button>
+          <label className="inline-check gap-2">
+            <Switch checked={state.notifyOn} onCheckedChange={store.setNotifyOn} />通知
+          </label>
+          <label className="inline-check gap-2">
+            <Switch checked={previewVisible} onCheckedChange={setPreviewVisible} />预览窗口
+          </label>
+        </Card>
+
+        {previewVisible && createPortal(
+          <div className="floating-preview-layer">
+            <FloatingPreview title="字体对比（拖动中线对比）" open={previewOpen} onOpenChange={setPreviewOpen}
+              onClose={() => setPreviewVisible(false)}
+              onExportImage={() => { void exportPreviewImage(comparePos) }}
+              zoomValue={state.previews.mod}
+              onZoomChange={v => { store.setZoom('orig', v); store.setZoom('mod', v) }}>
+              <div ref={compareStageRef} className="compare-stage" onMouseDown={startCompareDrag}>
+                <div className="compare-scroll">
+                  <div className="compare-canvas-wrap">
+                    <div className="compare-layer">
+                      <canvas id="previewOrig" />
+                    </div>
+                    <div className="compare-layer compare-mod" style={{ clipPath: `inset(0 0 0 ${comparePos}%)` }}>
+                      <canvas id="previewMod" />
+                    </div>
+                  </div>
+                </div>
+                <span className="compare-tag compare-tag-l">原字体</span>
+                <span className="compare-tag compare-tag-r">修改后</span>
+                <div className="compare-divider" style={{ left: `${comparePos}%` }}>
+                  <span className="compare-handle"><ArrowLeftRight /></span>
+                </div>
+              </div>
+            </FloatingPreview>
+          </div>,
+          document.body,
+        )}
+
+        <div className="tabs-row">
+          <ViewSelect
+            ariaLabel="功能模块"
+            className="w-40"
+            value={mainTab}
+            onValueChange={setMainTab}
+            options={[
+              { value: 'adjust', label: '字体调整', icon: <SlidersHorizontal /> },
+              { value: 'repair', label: '字体修符', icon: <WandSparkles />, badge: <span className="tab-badge">{state.repairs.length}</span> },
+              { value: 'replace', label: '字体替换', icon: <Replace /> },
+            ]}
+          />
+          {mainTab === 'adjust' && (
+            <ViewSelect
+              ariaLabel="调整方式"
+              className="w-36"
+              value={adjustTab}
+              onValueChange={setAdjustTab}
+              options={[
+                { value: 'global', label: '全局调整', icon: <SlidersHorizontal /> },
+                { value: 'specific', label: '指定字符', icon: <Type /> },
+              ]}
+            />
+          )}
+          {mainTab === 'replace' && (
+            <ViewSelect
+              ariaLabel="替换方式"
+              className="w-36"
+              value={replaceTab}
+              onValueChange={setReplaceTab}
+              options={[
+                { value: 'between', label: '字体间替换', icon: <Replace /> },
+                { value: 'inner', label: '字体内互换', icon: <ArrowLeftRight /> },
+              ]}
+            />
+          )}
+        </div>
+
+        <Card className="workspace">
+          <CardContent className="workspace-inner p-0">
+            <section className={'panel' + (mainTab === 'adjust' ? ' active' : '')} id="panel-adjust">
+              <div className={'sub-panel' + (adjustTab === 'global' ? ' active' : '')} id="sub-global">
+                <p className="hint">未改动的项保持字体原样；只有你调整过的项才会写入导出文件。</p>
+                <GlassFields id="globalFields" scope="global" cp={null} insertAfter="fine">
+                  <div className="field-row exclude-row">
+                    <label className="field-label">排除字符</label>
+                    <label className="inline-check gap-2">
+                      <Checkbox checked={!!state.edits._excludeOn} onCheckedChange={v => store.setExclude(v === true)} />启用
+                    </label>
+                    <Input className="h-8 w-64" value={state.edits._exclude ?? ''} disabled={!state.edits._excludeOn}
+                      placeholder="这些字符不跟随全局调整" onChange={e => store.setExcludeChars(e.target.value)} />
+                    <span className="field-help w-full">行距是全局设置，不按字符排除。</span>
+                  </div>
+                </GlassFields>
+              </div>
+
+              <div className={'sub-panel' + (adjustTab === 'specific' ? ' active' : '')} id="sub-specific">
+                <div className="specific-target">
+                  <label className="field-label">目标字符</label>
+                  <Input className="h-8 w-20 text-center" placeholder="的" value={specificChar} onChange={e => setSpecificChar(e.target.value)} />
+                  <label className="inline-check gap-2"><Checkbox checked={!!state.edits._batch?.['48']} onCheckedChange={v => store.setBatchTargets('digits', v === true)} />全部数字</label>
+                  <label className="inline-check gap-2"><Checkbox checked={!!state.edits._batch?.['65281']} onCheckedChange={v => store.setBatchTargets('symbols', v === true)} />全部符号</label>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setBatchOpen(prev => !prev)}><List />批量字符</Button>
+                  <Popover>
+                    <PopoverTrigger asChild><Button type="button" variant="outline" size="sm"><Search />字符速查</Button></PopoverTrigger>
+                    <PopoverContent className="text-xs w-72">常用：的 一 是 了 我 不 人 在 他 有 这 中 · A-Z · 0-9</PopoverContent>
+                  </Popover>
+                </div>
+                {batchOpen && (
+                  <div className="batch-box" id="batchBox">
+                    <Textarea rows={2} placeholder="一次输入多个字符，例如：你好世界ABC" value={batchChars} onChange={e => setBatchChars(e.target.value)} />
+                    <div className="inline-actions mt-2">
+                      <Button type="button" size="sm" onClick={() => {
+                        const chars = Array.from(batchChars).filter(ch => ch.trim())
+                        if (!chars.length) { store.toast('请输入字符'); return }
+                        store.applyBatch(chars, true, specificCp)
+                        store.toast('已应用 ' + chars.length + ' 个字符')
+                      }}><Check />应用到这些字符</Button>
+                      <Button type="button" variant="outline" size="sm" onClick={() => {
+                        const chars = Array.from(batchChars).filter(ch => ch.trim())
+                        if (!chars.length) { store.toast('请输入字符'); return }
+                        store.applyBatch(chars, false, specificCp)
+                        store.toast('已清除 ' + chars.length + ' 个字符')
+                      }}><Eraser />清除这些字符的调整</Button>
+                    </div>
+                  </div>
+                )}
+                <p className="hint">{specificCp ? '正在编辑字符「' + Array.from(specificChar)[0] + '」' : '先确定字符，再调整下方参数，最后点“应用”。'}</p>
+                <GlassFields id="specificFields" scope="specific" cp={specificCp} />
+                <div className="inline-actions" style={{ marginTop: 12 }}>
+                  <Button type="button" size="sm" onClick={() => { store.pushHistory(); store.saveLocal(); store.toast('已应用') }}><Check />应用</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => {
+                    if (specificCp === null) { store.toast('请先输入字符'); return }
+                    store.clearSpecific(specificCp)
+                    store.toast('已清除')
+                  }}><Eraser />清除该字符调整</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { store.centerQuotes(); store.toast('引号已按数字样式居中') }}><AlignCenter />引号按数字居中</Button>
+                </div>
+              </div>
+            </section>
+
+            <section className={'panel' + (mainTab === 'repair' ? ' active' : '')} id="panel-repair">
+              <div className="tool-row">
+                <Button type="button" variant="outline" size="sm" onClick={() => imageFileRef.current?.click()}><ImagePlus />导入图片</Button>
+                <input ref={imageFileRef} type="file" accept="image/*,.svg" multiple hidden onChange={e => {
+                  const files = Array.from(e.target.files ?? [])
+                  if (files.length) void addRepairs(files)
+                  e.target.value = ''
+                }} />
+                <Button type="button" variant="outline" size="sm" onClick={() => {
+                  if (!state.originalFont) { store.toast('请先导入字体'); return }
+                  setDrawOpen(true)
+                }}><PenLine />画板</Button>
+                <Button type="button" size="sm" onClick={() => { setSymbolText(''); setSymbolMode({ kind: 'create' }) }}><Plus />新增符号</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => {
+                  if (!state.repairs.length) { store.toast('请先导入图片或符号'); return }
+                  setQuickText('')
+                  setQuickOpen(true)
+                }}><WandSparkles />快速匹配</Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon-sm" className="hint-btn" aria-label="修符帮助"><CircleHelp /></Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem onSelect={() => setHelpOpen(true)}><CircleHelp />修符使用说明</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => {
+                      if (!state.repairs.length) { store.toast('请先导入图片或符号'); return }
+                      setQuickText(''); setQuickOpen(true)
+                    }}><WandSparkles />快速匹配字符</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+              <p className="hint">图片会转为黑白矢量轮廓写进字形；建议用黑白高对比图片。字形不会上传到任何服务器。</p>
+              <div id="glyphList" className="glyph-list">
+                {state.repairs.length === 0 && <div className="empty">还没有修符，先导入一张图片吧</div>}
+                {state.repairs.map(repair => (
+                  <div className="glyph-card" key={repair.id}>
+                    <GlyphThumb commands={repair.commands} upm={repair.upm} />
+                    <div className="glyph-info">
+                      <label className="glyph-char-label">字符
+                        <Input className="h-8 w-12 text-center" value={repair.char} maxLength={2} placeholder="—"
+                          onChange={e => {
+                            const ch = Array.from(e.target.value)[0]
+                            if (ch) store.assignChar(repair.id, ch)
+                          }} />
+                      </label>
+                      <span className="glyph-actions">
+                        <Button type="button" size="sm" variant="outline" onClick={() => setEditorId(repair.id)}><Pencil />编辑</Button>
+                        <Button type="button" size="sm" variant="destructive" onClick={() => store.removeRepair(repair.id)}><Trash2 />删除</Button>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className={'panel' + (mainTab === 'replace' ? ' active' : '')} id="panel-replace">
+              <div className={'sub-panel' + (replaceTab === 'between' ? ' active' : '')} id="sub-between">
+                <p className="hint">用替换字体里的字形，覆盖主字体中相同字符的图样。优先级：列表越靠前越高。</p>
+                <div className="tool-row">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setFontManagerOpen(true)}><Library />导入 / 管理字体</Button>
+                  <Button type="button" size="sm" onClick={() => execReplace()}><Replace />执行替换</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={downloadTarget}><FileDown />下载被替换字体</Button>
+                </div>
+                <div className="replace-status">{state.replaceTarget ? '被替换字体：' + state.replaceTarget.name : '未选择被替换字体（默认用主字体）'}</div>
+                <div className="replace-status">替换字体（按优先级）：{state.replaceFonts.map(font => font.name).join(' → ') || '无'}</div>
+              </div>
+              <div className={'sub-panel' + (replaceTab === 'inner' ? ' active' : '')} id="sub-inner">
+                <p className="hint">“左 → 右”表示左边字符改成右边字符的图样。按快照同时执行，可实现真正的循环互换。</p>
+                <div className="tool-row">
+                  <Select value={swapFont} onValueChange={v => setSwapFont(v || 'main')}>
+                    <SelectTrigger className="w-44 h-8"><SelectValue placeholder="操作字体" /></SelectTrigger>
+                    <SelectContent>
+                      {swapOptions.map(opt => <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setSwapFrom(''); setSwapTo(''); setSwapQuickOpen(true) }}><WandSparkles />快速匹配</Button>
+                </div>
+                <div id="swapRows">
+                  {state.swaps.map((row, index) => (
+                    <div className="swap-row" key={index}>
+                      <Input className="h-8 w-16 text-center" value={row.from} maxLength={2} placeholder="左"
+                        onChange={e => store.updateSwapRow(index, { from: e.target.value })} />
+                      <ArrowRight className="swap-arrow size-3.5" aria-hidden="true" />
+                      <Input className="h-8 w-16 text-center" value={row.to} maxLength={2} placeholder="右"
+                        onChange={e => store.updateSwapRow(index, { to: e.target.value })} />
+                      <IconButton label="删除互换行" variant="ghost" onClick={() => store.removeSwapRow(index)}><X /></IconButton>
+                    </div>
+                  ))}
+                  {!state.swaps.length && <div className="hint">还没有互换行，点「添加一行」开始。</div>}
+                </div>
+                <div className="inline-actions" style={{ marginTop: 10 }}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => store.addSwapRow()}><Plus />添加一行</Button>
+                  <Button type="button" size="sm" onClick={() => execSwap(swapFont)}><ArrowLeftRight />执行互换</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={undo}><Undo2 />上一步</Button>
+                </div>
+              </div>
+            </section>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>使用帮助</DialogTitle>
+            <DialogDescription>字造 · 本地字体编辑工坊</DialogDescription>
+          </DialogHeader>
+          <div className="mt-2 max-h-[60vh] space-y-5 overflow-y-auto pr-1 text-[13px] leading-relaxed">
+            <section>
+              <h3 className="mb-2 font-semibold">说明</h3>
+              <p className="mb-3 text-muted-foreground">
+                字造是一款在浏览器中运行的本地字体编辑工坊：所有编辑均在浏览器本地完成，字体与图片不会上传。基于 opentype.js · imagetracer.js · fonteditor-core · shadcn/ui 构建，支持字体调整、修符、替换与 TTF 导出。
+              </p>
+              <ul className="space-y-2 text-muted-foreground">
+                <li><strong className="text-foreground">字体调整</strong>：全局调整作用于全部字符；指定字符只影响你选中的字或批量字符。未改动的项保持字体原样。</li>
+                <li><strong className="text-foreground">字体修符</strong>：把黑白高对比图片或画板手绘转成矢量字形，再指定给它一个字符；也能新增字体里没有的符号。</li>
+                <li><strong className="text-foreground">字体替换</strong>：字体间替换按列表优先级取用其他字体的字形；字体内互换按快照同时执行，可实现循环互换。</li>
+                <li><strong className="text-foreground">导出字体</strong>：可修改字体内部名称，并按需导出 TTF、VF 可变字体、SFUI、TTC 合集或锁屏 TTC，用于 iOS 系统字体替换。</li>
+              </ul>
+            </section>
+            <Separator />
+            <section>
+              <h3 className="mb-2 font-semibold">快速上手</h3>
+              <ol className="list-decimal space-y-1.5 pl-5 text-muted-foreground">
+                <li>导入 TTF / OTF 字体，在浮动对比窗中拖动中间分隔线，左右对比原字体与修改效果；拖动标题栏移动窗口、右下角手柄调整大小，顶栏眼睛图标可隐藏/显示。</li>
+                <li>在「字体调整」里改全局参数，或切到「指定字符」只改某几个字。</li>
+                <li>需要新图样时，到「字体修符」导入图片或用画板绘制，再指定字符。</li>
+                <li>按需在「字体替换」中覆盖或互换字形。</li>
+                <li>点顶栏「导出字体」，选好格式后保存成品。</li>
+              </ol>
+            </section>
+            <Separator />
+            <section>
+              <h3 className="mb-2 font-semibold">提示</h3>
+              <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
+                <li>配置可保存为 JSON 后再次载入，方便复用或接着编辑。</li>
+                <li>对比窗的缩放对原字体与修改后同步生效；预览文字、缩放和「显示边界」只影响查看，不会写进字体文件。</li>
+                <li>顶栏配色图标可依次切换浅色、深色、跟随系统；撤销按钮可回退上一步。</li>
+              </ul>
+            </section>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>字符速查</DialogTitle>
+            <DialogDescription>点击字符即可设为“指定字符”的目标。</DialogDescription>
+          </DialogHeader>
+          <div className="char-grid mt-4">
+            {'的一是在不了有和人这中大为上个国我以要他时来用们生到作地于出就分对成会可主发年动同工也能下过子说产种面而方后多定行学法所民得经十三之进着等部度家电力里如水化高自二理起小物现实加量都两体制机当使点从业本去把性好应开它合还因由其些然前外天政四日那社义事平形相全表间样与关各重新线内数正心反你明看原又么利比或但质气第向道命此变条只没结解问意建月公无系军很情者最立代想已通并提直题党程展五果料象员革位入常文总次品式活设及管特件长求老头基资边流路级少图山统接知较将组见计别她手角期根论运农指几九区强放决西被干做必战先回则任取据处队南给色光门即保治北造百规热领七海口东导器压志世金增争济阶油思术极交受联什认六共权收证改清己美再采转更单风切打白教速花带安场身车例真务具万每目至达走积示议声报斗完类八离华名确才科张信马节话米整空元况今集温传土许步群广石记需段研界拉林律叫且究观越织装影算低持音众书布复容儿须际商非验连断深难近矿千周委素技备半办青省列习响约支般史感劳便团往酸历市克何除消构府称太准精值号率族维划选标写存候毛亲快效斯院查江型眼王按格养易置派层片始却专状育厂京识适属圆包火住调满县局照参红细引听该铁价严龙飞'.split('').slice(0, 160).map(ch => (
+              <button key={ch} type="button" className="char-cell" onClick={() => {
+                setSpecificChar(ch)
+                setMainTab('adjust')
+                setAdjustTab('specific')
+                setSearchOpen(false)
+              }}>{ch}</button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={fontNameOpen} onOpenChange={setFontNameOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>字体内部名称</DialogTitle>
+            <DialogDescription>阅读软件、字体 App 中显示的名称，与下载文件名无关。</DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 space-y-3">
+            <label className="block text-xs">家族名
+              <Input className="h-8 mt-1" value={fontMeta.family} onChange={e => setFontMeta(prev => ({ ...prev, family: e.target.value }))} />
+            </label>
+            <label className="block text-xs">样式名
+              <Input className="h-8 mt-1" value={fontMeta.style} onChange={e => setFontMeta(prev => ({ ...prev, style: e.target.value }))} />
+            </label>
+          </div>
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="outline" size="sm" onClick={() => setFontNameOpen(false)}><X />取消</Button>
+            <Button type="button" size="sm" onClick={() => {
+              store.setFontMeta(fontMeta.family.trim() || state.fontFamily, fontMeta.style.trim() || 'Regular')
+              setFontNameOpen(false)
+              store.toast('字体名称已更新，导出时生效')
+            }}><Check />应用</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={exportOpen} onOpenChange={open => { if (!exporting) setExportOpen(open) }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>导出字体</DialogTitle>
+            <DialogDescription>选择要生成的格式。所有处理均在本机完成，字体不会上传。</DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 space-y-4">
+            <label className="block text-xs">导出格式
+              <Select value={exportFormat} onValueChange={v => changeExportFormat(v as ExportFormat)}>
+                <SelectTrigger className="h-9 mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent position="popper" sideOffset={4}>
+                  {EXPORT_FORMATS.map(f => (
+                    <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+            <p className="hint !mt-1">{EXPORT_FORMATS.find(f => f.value === exportFormat)?.hint}</p>
+
+            <label className="block text-xs">文件名
+              <div className="mt-1 flex items-center gap-2">
+                <Input className="h-9 flex-1" value={exportName} spellCheck={false}
+                  placeholder="输入导出文件名"
+                  onChange={e => { setExportName(e.target.value); setExportNameEdited(true) }} />
+                <span className="shrink-0 text-xs text-muted-foreground">{exportExtension(exportFormat)}</span>
+              </div>
+            </label>
+            <p className="hint !mt-1">
+              可自定义文件名，扩展名由所选格式自动添加。{exportFormat === 'clockttc' && '锁屏 TTC 通常需使用系统要求的文件名（SFUISoft / ADTTime）。'}
+            </p>
+
+            {exportFormat === 'vf' && (
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs">最细端（100–400）
+                  <Input className="h-8 mt-1" type="number" min={100} max={400} value={vfMin}
+                    onChange={e => setVfMin(Number(e.target.value))} />
+                </label>
+                <label className="block text-xs">最粗端（400–2000）
+                  <Input className="h-8 mt-1" type="number" min={400} max={2000} value={vfMax}
+                    onChange={e => setVfMax(Number(e.target.value))} />
+                </label>
+              </div>
+            )}
+
+            {exportFormat === 'clockttc' && (
+              <label className="block text-xs">锁屏适用版本
+                <Select value={clockVersion} onValueChange={v => changeClockVersion(v as 'ios15' | 'ios16')}>
+                  <SelectTrigger className="h-9 mt-1"><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper" sideOffset={4}>
+                    <SelectItem value="ios15">iOS 15</SelectItem>
+                    <SelectItem value="ios16">iOS 16</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+            )}
+
+            {exportNote && <p className="hint">{exportNote}</p>}
+            {['sfui', 'ttc', 'clockttc', 'vf'].includes(exportFormat) && (
+              <p className="hint">该格式由内置的本地字体引擎构建，首次使用需启动引擎，可能耗时数秒。</p>
+            )}
+          </div>
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="outline" size="sm" disabled={exporting} onClick={() => setExportOpen(false)}><X />取消</Button>
+            <Button type="button" size="sm" disabled={exporting} onClick={() => void doExport()}>
+              {exporting ? <LoaderCircle className="animate-spin" /> : <Download />}{exporting ? '导出中' : '导出'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={previewTextOpen} onOpenChange={setPreviewTextOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>预览文字</DialogTitle>
+            <DialogDescription>输入要预览的字符或句子，会同步显示在对比窗左右两侧。仅用于查看，不会写进字体文件。</DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            <Textarea rows={4} className="resize-none" value={previewDraft}
+              placeholder="例如：我的爱 字体编辑 123"
+              onChange={e => setPreviewDraft(e.target.value)} />
+            <p className="mt-2 text-xs text-muted-foreground">支持中文、英文、数字和符号；留空时对比窗不显示文字。</p>
+          </div>
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="outline" size="sm" onClick={() => setPreviewTextOpen(false)}><X />取消</Button>
+            <Button type="button" size="sm" onClick={() => {
+              store.setPreviewText(previewDraft)
+              setPreviewTextOpen(false)
+            }}><Check />应用</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={fontManagerOpen} onOpenChange={setFontManagerOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>导入 / 管理字体</DialogTitle>
+            <DialogDescription>用于“字体替换”：设定被替换字体与替换字体列表。</DialogDescription>
+          </DialogHeader>
+          <div className="tool-row mt-4">
+            <Button type="button" variant="outline" size="sm" onClick={() => targetFontRef.current?.click()}><FolderOpen />选择被替换字体</Button>
+            <input ref={targetFontRef} type="file" accept=".ttf,.otf" hidden onChange={e => {
+              const file = e.target.files?.[0]
+              if (file) void parseFontFile(file).then(asset => { store.setReplaceTarget(asset); store.toast('已设置被替换字体') }).catch(() => store.toast('字体解析失败'))
+              e.target.value = ''
+            }} />
+            <Button type="button" variant="outline" size="sm" onClick={() => sourceFontsRef.current?.click()}><Plus />添加替换字体</Button>
+            <input ref={sourceFontsRef} type="file" accept=".ttf,.otf" multiple hidden onChange={e => {
+              void Promise.all(Array.from(e.target.files ?? []).map(parseFontFile)).then(assets => {
+                assets.forEach(asset => store.addReplaceFont(asset))
+                store.toast('已添加 ' + assets.length + ' 个替换字体')
+              }).catch(() => store.toast('字体解析失败'))
+              e.target.value = ''
+            }} />
+            <Button type="button" variant="outline" size="sm" onClick={() => store.useCurrentAsTarget()}><Type />用主字体作为被替换字体</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => store.useCurrentAsSource()}><Type />用主字体作为替换字体</Button>
+          </div>
+          <p className="hint mt-4">替换字体：{state.replaceFonts.map(font => font.name).join('、') || '无'}<br />被替换字体：{state.replaceTarget ? state.replaceTarget.name : '主字体'}</p>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={quickOpen} onOpenChange={setQuickOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>快速匹配</DialogTitle>
+            <DialogDescription>按顺序为修符列表指定字符，用空格或换行分隔。</DialogDescription>
+          </DialogHeader>
+          <Textarea className="mt-4" rows={4} placeholder="例如在预览中用的字符：甲乙丙" value={quickText} onChange={e => setQuickText(e.target.value)} />
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="outline" size="sm" onClick={() => setQuickOpen(false)}><X />取消</Button>
+            <Button type="button" size="sm" onClick={applyQuickMatch}><Check />应用</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={swapQuickOpen} onOpenChange={setSwapQuickOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>字符互换快速匹配</DialogTitle>
+            <DialogDescription>上下两行一一对应，例如上行 abc、下行 bca 表示 a→b、b→c、c→a。</DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 space-y-3">
+            <label className="block text-xs">要修改的字符<Textarea className="mt-1 w-full" rows={3} value={swapFrom} onChange={e => setSwapFrom(e.target.value)} /></label>
+            <label className="block text-xs">换成哪个字符的图样<Textarea className="mt-1 w-full" rows={3} value={swapTo} onChange={e => setSwapTo(e.target.value)} /></label>
+          </div>
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="outline" size="sm" onClick={() => setSwapQuickOpen(false)}><X />取消</Button>
+            <Button type="button" size="sm" onClick={() => {
+              const from = Array.from(swapFrom)
+              const to = Array.from(swapTo)
+              if (from.length !== to.length || !from.length) { store.toast('两行字符数量需一致且不为空'); return }
+              store.setSwaps(from.map((ch, index) => ({ from: ch, to: to[index] })))
+              setSwapQuickOpen(false)
+              store.toast('已生成 ' + from.length + ' 行互换')
+            }}><Check />生成互换行</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!symbolMode} onOpenChange={open => { if (!open) setSymbolMode(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>新增符号</DialogTitle>
+            <DialogDescription>输入一个字符（可以是 emoji 或字体中不存在的字）。</DialogDescription>
+          </DialogHeader>
+          <Input className="mt-4" value={symbolText} maxLength={2} placeholder="例如 ❅" onChange={e => setSymbolText(e.target.value)} />
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="outline" size="sm" onClick={() => setSymbolMode(null)}><X />取消</Button>
+            <Button type="button" size="sm" onClick={confirmSymbol}><Check />确定</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <GlyphEditorDialog
+        repair={editorRepair}
+        onClose={() => setEditorId(null)}
+        onConfirm={(commands: GlyphCommands) => {
+          if (!editorRepair) return
+          store.updateRepair(editorRepair.id, { commands })
+          if (editorRepair.cp !== null) {
+            store.setOverrides({
+              ...state.overrides,
+              [editorRepair.cp]: {
+                commands,
+                advanceWidth: editorRepair.advanceWidth,
+                upm: editorRepair.upm,
+              },
+            })
+          }
+          store.toast('字形已更新')
+        }}
+      />
+
+      <DrawDialog open={drawOpen} onClose={() => setDrawOpen(false)} onConfirm={dataURL => { void addDrawnRepair(dataURL) }} />
+    </TooltipProvider>
+  )
+}
+
+function GlyphThumb({ commands, upm }: { commands: GlyphCommands; upm: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = ref.current
+    const engine = (window as unknown as {
+      engine: { drawPath: (ctx: CanvasRenderingContext2D, path: unknown, color: string) => void; toPath: (commands: GlyphCommands) => unknown }
+    }).engine
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    const scale = 92 / (upm || 1000)
+    ctx.setTransform(scale, 0, 0, -scale, 55, 55)
+    engine.drawPath(ctx, engine.toPath(commands), '#111')
+  }, [commands, upm])
+  return <div className="glyph-thumb"><canvas ref={ref} width={110} height={110} /></div>
+}
