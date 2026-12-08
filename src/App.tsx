@@ -42,13 +42,16 @@ import {
   type ExportFormat,
 } from '@/services/editorService'
 
-const EXPORT_FORMATS: { value: ExportFormat; label: string; hint: string }[] = [
-  { value: 'ttf', label: gt('TTF 标准字体'), hint: gt('普通静态 TrueType 字体，通用性最好') },
-  { value: 'vf', label: gt('VF 可变字体'), hint: gt('带连续粗细轴，可在此设置最细/最粗端点') },
-  { value: 'sfui', label: gt('SFUI 系统字体'), hint: gt('按 iOS 系统字体结构重建，用于替换系统 UI 字体') },
-  { value: 'ttc', label: gt('TTC 字体合集'), hint: gt('多字面合集，用于替换系统中文主字体') },
-  { value: 'clockttc', label: gt('锁屏 TTC'), hint: gt('锁屏时钟合集，仅取数字的 0–9 与冒号') },
-]
+/** 每次渲染时重算：模块级 gt() 只在加载时执行一次，切语言后不会更新。 */
+function getExportFormats(): { value: ExportFormat; label: string; hint: string }[] {
+  return [
+    { value: 'ttf', label: gt('TTF 标准字体'), hint: gt('普通静态 TrueType 字体，通用性最好') },
+    { value: 'vf', label: gt('VF 可变字体'), hint: gt('带连续粗细轴，可在此设置最细/最粗端点') },
+    { value: 'sfui', label: gt('SFUI 系统字体'), hint: gt('按 iOS 系统字体结构重建，用于替换系统 UI 字体') },
+    { value: 'ttc', label: gt('TTC 字体合集'), hint: gt('多字面合集，用于替换系统中文主字体') },
+    { value: 'clockttc', label: gt('锁屏 TTC'), hint: gt('锁屏时钟合集，仅取数字的 0–9 与冒号') },
+  ]
+}
 
 type SymbolMode = { kind: 'create' } | { kind: 'assign'; ids: string[] } | null
 
@@ -409,7 +412,7 @@ function ThemeControl() {
   const labels = {
     light: gt('浅色'),
     dark: gt('深色'),
-    system: gt('跟随系统（当前') + (systemDark ? gt('深色') : gt('浅色')) + '）',
+    system: gt('跟随系统（当前') + (systemDark ? gt('深色') : gt('浅色')) + gt('）'),
   }
   const Icon = theme === 'dark' ? Moon : theme === 'system' ? Monitor : Sun
   const next = () => store.setTheme(modes[(modes.indexOf(theme) + 1) % modes.length])
@@ -427,17 +430,20 @@ function ThemeControl() {
   )
 }
 
-const BG_PRESETS: { label: string; value: string }[] = [
-  { label: gt('暖白'), value: '#f5f1ea' },
-  { label: gt('雾灰'), value: '#e8eaed' },
-  { label: gt('墨黑'), value: '#1f2023' },
-  { label: gt('藏蓝'), value: '#1b2a4a' },
-  { label: gt('晨曦'), value: 'linear-gradient(135deg,#f6d365,#fda085)' },
-  { label: gt('薄荷'), value: 'linear-gradient(135deg,#a8edea,#fed6e3)' },
-  { label: gt('极光'), value: 'linear-gradient(135deg,#4facfe,#00f2fe)' },
-  { label: gt('暮紫'), value: 'linear-gradient(135deg,#667eea,#764ba2)' },
-  { label: gt('深空'), value: 'linear-gradient(135deg,#232526,#414345)' },
-]
+/** 与导出格式同理：色板名称也要在每次渲染时按当前语言重新生成。 */
+function getBgPresets(): { label: string; value: string }[] {
+  return [
+    { label: gt('暖白'), value: '#f5f1ea' },
+    { label: gt('雾灰'), value: '#e8eaed' },
+    { label: gt('墨黑'), value: '#1f2023' },
+    { label: gt('藏蓝'), value: '#1b2a4a' },
+    { label: gt('晨曦'), value: 'linear-gradient(135deg,#f6d365,#fda085)' },
+    { label: gt('薄荷'), value: 'linear-gradient(135deg,#a8edea,#fed6e3)' },
+    { label: gt('极光'), value: 'linear-gradient(135deg,#4facfe,#00f2fe)' },
+    { label: gt('暮紫'), value: 'linear-gradient(135deg,#667eea,#764ba2)' },
+    { label: gt('深空'), value: 'linear-gradient(135deg,#232526,#414345)' },
+  ]
+}
 
 /** 把图片压到长边 ≤1600、JPEG 0.82，控制 data URL 体积，避免撑爆 localStorage。 */
 function compressImageFile(file: File): Promise<string> {
@@ -514,8 +520,8 @@ function BackgroundControl() {
           </Button>
         </div>
         <div className="grid grid-cols-5 gap-2 mt-3">
-          {BG_PRESETS.map(p => (
-            <button key={p.label} type="button" title={p.label}
+          {getBgPresets().map(p => (
+            <button key={p.value} type="button" title={p.label}
               className={'bg-swatch' + (active(p.value.startsWith('#') ? 'color' : 'gradient', p.value) ? ' is-active' : '')}
               style={{ background: p.value }} onClick={() => set(p.value.startsWith('#') ? 'color' : 'gradient', p.value)} />
           ))}
@@ -605,6 +611,7 @@ export default function App() {
     { value: 'main', label: state.fontName + gt('（主字体）') },
     ...state.replaceFonts.map((font, index) => ({ value: 'font-' + index, label: font.name })),
   ]
+  const exportFormats = getExportFormats()
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => renderPreview())
@@ -1189,13 +1196,13 @@ export default function App() {
               <Select value={exportFormat} onValueChange={v => changeExportFormat(v as ExportFormat)}>
                 <SelectTrigger className="h-9 mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent position="popper" sideOffset={4}>
-                  {EXPORT_FORMATS.map(f => (
+                  {exportFormats.map(f => (
                     <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </label>
-            <p className="hint !mt-1">{EXPORT_FORMATS.find(f => f.value === exportFormat)?.hint}</p>
+            <p className="hint !mt-1">{exportFormats.find(f => f.value === exportFormat)?.hint}</p>
 
             <label className="block text-xs">{gt('文件名')}
               <div className="mt-1 flex items-center gap-2">
