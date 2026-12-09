@@ -1,6 +1,6 @@
 import { gt } from '@/i18n'
 /* 业务流程服务：只调用 store 和字体引擎，不碰 DOM 控件。 */
-import { store, cpOf, type FontAsset, type GlyphCommands, type Override, type Repair, type Config, type ProjectData } from '../store'
+import { store, cpOf, type FontAsset, type GlyphCommands, type Override, type Repair, type Config, type ProjectData, type VFAxis } from '../store'
 
 type Engine = {
   baseGlyph: (cp: number) => { commands: GlyphCommands; advanceWidth: number; upm: number } | null
@@ -153,6 +153,18 @@ export async function parseFontFile(file: File): Promise<FontAsset> {
   return { name: file.name.replace(/\.[^.]+$/, ''), font, buffer }
 }
 
+/** 从解析后的字体读取 fvar 轴定义；非可变字体返回空数组，作为 VF 功能的显示开关。 */
+export function detectVFAxes(font: unknown): VFAxis[] {
+  const fvar = (font as { tables?: { fvar?: { axes?: { tag: string; minValue: number; defaultValue: number; maxValue: number; name?: Record<string, string> }[] } } }).tables?.fvar
+  return (fvar?.axes ?? []).map(a => ({
+    tag: a.tag,
+    min: a.minValue,
+    max: a.maxValue,
+    def: a.defaultValue,
+    name: a.name?.zh || a.name?.en || a.tag,
+  }))
+}
+
 export async function importFont(file: File) {
   try {
     const asset = await parseFontFile(file)
@@ -160,14 +172,7 @@ export async function importFont(file: File) {
     const family = font.names?.fontFamily?.zh || font.names?.fontFamily?.en || asset.name
     store.setFontLoaded({ buffer: asset.buffer, font: asset.font, name: asset.name, family })
     // 可变字体：读取 fvar 轴定义，供轴向编辑面板使用。
-    const fvar = (font as { tables?: { fvar?: { axes?: { tag: string; minValue: number; defaultValue: number; maxValue: number; name?: Record<string, string> }[] } } }).tables?.fvar
-    const axes = (fvar?.axes ?? []).map(a => ({
-      tag: a.tag,
-      min: a.minValue,
-      max: a.maxValue,
-      def: a.defaultValue,
-      name: a.name?.zh || a.name?.en || a.tag,
-    }))
+    const axes = detectVFAxes(asset.font)
     store.setVFAxes(axes)
     store.toast(axes.length ? gt('字体导入成功（检测到可变字体）') : gt('字体导入成功'))
   } catch {
@@ -642,6 +647,8 @@ export async function loadProjectFile(file: File) {
       prefs: (raw.prefs ?? {}) as ProjectData['prefs'],
     }
     store.loadProject(data, parsedFont)
+    // 还原 VF 检测：项目里的字体同样按 fvar 轴决定 VF 功能是否可见。
+    store.setVFAxes(detectVFAxes(parsedFont))
     // 替换字体逐个解析还原（解析失败则跳过，不影响主字体）
     const replaceRaw = Array.isArray(raw.replaceFonts) ? raw.replaceFonts as { name: string; base64: string }[] : []
     for (const item of replaceRaw) {

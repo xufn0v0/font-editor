@@ -45,16 +45,18 @@ import {
 } from '@/services/editorService'
 
 /** 每次渲染时重算：模块级 gt() 只在加载时执行一次，切语言后不会更新。 */
-function getExportFormats(): { value: ExportFormat; label: string; hint: string }[] {
-  return [
+function getExportFormats(isVF: boolean): { value: ExportFormat; label: string; hint: string }[] {
+  const formats: { value: ExportFormat; label: string; hint: string }[] = [
     { value: 'ttf', label: gt('TTF 标准字体'), hint: gt('普通静态 TrueType 字体，通用性最好') },
     { value: 'woff', label: gt('WOFF 网页字体'), hint: gt('兼容旧浏览器的压缩网页字体') },
     { value: 'woff2', label: gt('WOFF2 网页字体'), hint: gt('体积更小的现代网页字体，推荐用于网站') },
-    { value: 'vf', label: gt('VF 可变字体'), hint: gt('带连续粗细轴，可在此设置最细/最粗端点') },
     { value: 'sfui', label: gt('SFUI 系统字体'), hint: gt('按 iOS 系统字体结构重建，用于替换系统 UI 字体') },
     { value: 'ttc', label: gt('TTC 字体合集'), hint: gt('多字面合集，用于替换系统中文主字体') },
     { value: 'clockttc', label: gt('锁屏 TTC'), hint: gt('锁屏时钟合集，仅取数字的 0–9 与冒号') },
   ]
+  // VF 相关入口只在导入可变字体（fvar 轴）时暴露。
+  if (isVF) formats.splice(3, 0, { value: 'vf', label: gt('VF 可变字体'), hint: gt('带连续粗细轴，可在此设置最细/最粗端点') })
+  return formats
 }
 
 type SymbolMode = { kind: 'create' } | { kind: 'assign'; ids: string[] } | null
@@ -650,7 +652,19 @@ export default function App() {
     { value: 'main', label: state.fontName + gt('（主字体）') },
     ...state.replaceFonts.map((font, index) => ({ value: 'font-' + index, label: font.name })),
   ]
-  const exportFormats = getExportFormats()
+  // VF 功能统一由导入字体的 fvar 轴决定，静态字体不暴露任何 VF 入口。
+  const isVF = state.vf.axes.length > 0
+  const exportFormats = getExportFormats(isVF)
+
+  // 字体切换后 VF 功能消失时，清理残留的 VF 状态，避免隐藏的导出项仍在生效。
+  useEffect(() => {
+    if (isVF) return
+    setVfEditorOpen(false)
+    if (exportFormat === 'vf') {
+      setExportFormat('ttf')
+      if (!exportNameEdited) setExportName(defaultExportBase('ttf', clockVersion))
+    }
+  }, [isVF, exportFormat, exportNameEdited, clockVersion])
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => renderPreview())
@@ -929,7 +943,7 @@ export default function App() {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search />{gt('字符速查')}</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => { setGlyphCompareChar(''); setGlyphCompareOpen(true) }}><ScanSearch />{gt('单字形放大对比')}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setVfEditorOpen(true)}><SlidersHorizontal />{gt('可变字体轴向编辑')}</DropdownMenuItem>
+                  {isVF && <DropdownMenuItem onSelect={() => setVfEditorOpen(true)}><SlidersHorizontal />{gt('可变字体轴向编辑')}</DropdownMenuItem>}
                 </DropdownMenuContent>
               </DropdownMenu>
               </div>
@@ -1066,17 +1080,17 @@ export default function App() {
                 <div className="metrics-row">
                   <span className="field-label">{gt('字体度量')}</span>
                   <label className="metric-field">{gt('上伸')}
-                    <Input type="number" className="h-8 w-24" value={state.metrics.ascender ?? ''}
+                    <Input type="number" className="field-num h-7" value={state.metrics.ascender ?? ''}
                       placeholder={String(origMetrics.ascender)}
                       onChange={e => store.setMetrics({ ascender: e.target.value === '' ? null : Number(e.target.value) })} />
                   </label>
                   <label className="metric-field">{gt('下伸')}
-                    <Input type="number" className="h-8 w-24" value={state.metrics.descender ?? ''}
+                    <Input type="number" className="field-num h-7" value={state.metrics.descender ?? ''}
                       placeholder={String(origMetrics.descender)}
                       onChange={e => store.setMetrics({ descender: e.target.value === '' ? null : Number(e.target.value) })} />
                   </label>
                   <label className="metric-field">{gt('行距')}
-                    <Input type="number" className="h-8 w-24" value={state.metrics.lineGap ?? ''}
+                    <Input type="number" className="field-num h-7" value={state.metrics.lineGap ?? ''}
                       placeholder={String(origMetrics.lineGap)}
                       onChange={e => store.setMetrics({ lineGap: e.target.value === '' ? null : Number(e.target.value) })} />
                   </label>
@@ -1565,7 +1579,7 @@ export default function App() {
       <DrawDialog open={drawOpen} onClose={() => setDrawOpen(false)} onConfirm={dataURL => { void addDrawnRepair(dataURL) }} />
 
       <GlyphCompareDialog open={glyphCompareOpen} onOpenChange={setGlyphCompareOpen} initialChar={glyphCompareChar} />
-      <VFEditorDialog open={vfEditorOpen} onOpenChange={setVfEditorOpen} />
+      {isVF && <VFEditorDialog open={vfEditorOpen} onOpenChange={setVfEditorOpen} />}
     </TooltipProvider>
   )
 }
