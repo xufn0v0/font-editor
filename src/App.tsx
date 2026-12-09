@@ -1080,17 +1080,17 @@ export default function App() {
                 <div className="metrics-row">
                   <span className="field-label">{gt('字体度量')}</span>
                   <label className="metric-field">{gt('上伸')}
-                    <Input type="number" className="field-num h-7" value={state.metrics.ascender ?? ''}
+                    <Input type="number" className="field-num h-7 px-1 shrink-0" value={state.metrics.ascender ?? ''}
                       placeholder={String(origMetrics.ascender)}
                       onChange={e => store.setMetrics({ ascender: e.target.value === '' ? null : Number(e.target.value) })} />
                   </label>
                   <label className="metric-field">{gt('下伸')}
-                    <Input type="number" className="field-num h-7" value={state.metrics.descender ?? ''}
+                    <Input type="number" className="field-num h-7 px-1 shrink-0" value={state.metrics.descender ?? ''}
                       placeholder={String(origMetrics.descender)}
                       onChange={e => store.setMetrics({ descender: e.target.value === '' ? null : Number(e.target.value) })} />
                   </label>
                   <label className="metric-field">{gt('行距')}
-                    <Input type="number" className="field-num h-7" value={state.metrics.lineGap ?? ''}
+                    <Input type="number" className="field-num h-7 px-1 shrink-0" value={state.metrics.lineGap ?? ''}
                       placeholder={String(origMetrics.lineGap)}
                       onChange={e => store.setMetrics({ lineGap: e.target.value === '' ? null : Number(e.target.value) })} />
                   </label>
