@@ -25,27 +25,31 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import {
   AlignCenter, ArrowLeftRight, ArrowRight, Check, CircleHelp, Download, Droplets,
   Ellipsis, Eraser, FileDown, FolderOpen, GripVertical, ImageDown, ImagePlus, Library, List, LoaderCircle,
-  Maximize2, Minimize2, Minus, Monitor, Moon, Palette, PenLine, Pencil, Plus, RefreshCw, Replace, Save,
-  Languages, Search, SlidersHorizontal, Sun, Trash2, Type, Undo2, Upload, WandSparkles, X, ZoomIn,
+  Maximize2, Minimize2, Minus, Monitor, Moon, Package, PackageOpen, Palette, PenLine, Pencil, Plus, RefreshCw, Replace, Save,
+  Languages, Redo2, ScanSearch, Search, SlidersHorizontal, Smartphone, Sun, Trash2, Type, Undo2, Upload, WandSparkles, X, ZoomIn,
 } from 'lucide-react'
 import GlassFields from '@/GlassFields'
 import GlyphEditorDialog from '@/components/GlyphEditorDialog'
+import GlyphCompareDialog from '@/components/GlyphCompareDialog'
+import VFEditorDialog from '@/components/VFEditorDialog'
 import DrawDialog from '@/components/DrawDialog'
 import { store, cpOf, type GlyphCommands } from '@/store'
 import { useEditorState, useTheme } from '@/useStore'
 import { gt, useI18n } from '@/i18n'
 import { LOCALE_LABELS, type Locale } from '@/locales'
 import {
-  commandsFromSvg, commandsFromImage, createSymbol, defaultExportBase, downloadConfig, downloadTarget,
-  execReplace, execSwap, exportExtension, exportFont, exportPreviewImage, importFont, loadConfigFile, makeRepair,
+  checkCurrentFont, commandsFromSvg, commandsFromImage, createSymbol, defaultExportBase, downloadConfig, downloadProject, downloadTarget,
+  execReplace, execSwap, exportExtension, exportFont, exportPreviewImage, importFont, loadConfigFile, loadProjectFile, makeRepair,
   parseFontFile, renderPreview, traceFallback, traceImage,
-  type ExportFormat,
+  type ExportFormat, type FontCheck,
 } from '@/services/editorService'
 
 /** 每次渲染时重算：模块级 gt() 只在加载时执行一次，切语言后不会更新。 */
 function getExportFormats(): { value: ExportFormat; label: string; hint: string }[] {
   return [
     { value: 'ttf', label: gt('TTF 标准字体'), hint: gt('普通静态 TrueType 字体，通用性最好') },
+    { value: 'woff', label: gt('WOFF 网页字体'), hint: gt('兼容旧浏览器的压缩网页字体') },
+    { value: 'woff2', label: gt('WOFF2 网页字体'), hint: gt('体积更小的现代网页字体，推荐用于网站') },
     { value: 'vf', label: gt('VF 可变字体'), hint: gt('带连续粗细轴，可在此设置最细/最粗端点') },
     { value: 'sfui', label: gt('SFUI 系统字体'), hint: gt('按 iOS 系统字体结构重建，用于替换系统 UI 字体') },
     { value: 'ttc', label: gt('TTC 字体合集'), hint: gt('多字面合集，用于替换系统中文主字体') },
@@ -571,6 +575,7 @@ export default function App() {
   const state = useEditorState()
   const fontFileRef = useRef<HTMLInputElement>(null)
   const configFileRef = useRef<HTMLInputElement>(null)
+  const projectFileRef = useRef<HTMLInputElement>(null)
   const imageFileRef = useRef<HTMLInputElement>(null)
   const targetFontRef = useRef<HTMLInputElement>(null)
   const sourceFontsRef = useRef<HTMLInputElement>(null)
@@ -586,6 +591,9 @@ export default function App() {
   const [comparePos, setComparePos] = useState(50)
   const [helpOpen, setHelpOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [glyphCompareOpen, setGlyphCompareOpen] = useState(false)
+  const [glyphCompareChar, setGlyphCompareChar] = useState('')
+  const [vfEditorOpen, setVfEditorOpen] = useState(false)
   const [fontNameOpen, setFontNameOpen] = useState(false)
   const [fontMeta, setFontMeta] = useState({ family: '', style: 'Regular' })
   const [fontManagerOpen, setFontManagerOpen] = useState(false)
@@ -603,6 +611,8 @@ export default function App() {
   const [drawOpen, setDrawOpen] = useState(false)
   const [swapFont, setSwapFont] = useState('main')
   const [exporting, setExporting] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [checkResult, setCheckResult] = useState<FontCheck | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportFormat, setExportFormat] = useState<ExportFormat>('ttf')
   const [clockVersion, setClockVersion] = useState<'ios15' | 'ios16'>('ios16')
@@ -613,6 +623,28 @@ export default function App() {
   const [exportNote, setExportNote] = useState('')
 
   const specificCp = cpOf(specificChar)
+  // 批量编辑目标：目标字符输入框里的所有字符 + 数字/符号快捷选择。
+  const targetChars = Array.from(specificChar)
+  const targetCps = Array.from(new Set(targetChars.map(ch => ch.codePointAt(0)!).filter(cp => Number.isFinite(cp))))
+  const presetCps: number[] = []
+  if (state.edits._batch?.['48']) for (let cp = 48; cp <= 57; cp++) presetCps.push(cp) // 0-9
+  if (state.edits._batch?.['65281']) {
+    const symbols = '！？。，、；：“”‘’（）【】《》—…·,.!?;:()"\'[]{}<>-_=+/\\@#$%^&*|~`'
+    for (const ch of symbols) { const cp = ch.codePointAt(0); if (cp !== undefined) presetCps.push(cp) }
+  }
+  const allTargetCps = Array.from(new Set([...targetCps, ...presetCps]))
+  const extraCps = specificCp === null ? allTargetCps : allTargetCps.filter(cp => cp !== specificCp)
+  const batchCount = allTargetCps.length
+  // 原字体度量占位值（font units），供字体度量编辑参考。
+  const origMetrics = (() => {
+    const f = state.originalFont as { ascender?: number; descender?: number; unitsPerEm?: number; tables?: { hhea?: { lineGap?: number } } } | null
+    if (!f) return { ascender: 800, descender: -200, lineGap: 0 }
+    return {
+      ascender: Math.round(f.ascender ?? 800),
+      descender: Math.round(f.descender ?? -200),
+      lineGap: Math.round(f.tables?.hhea?.lineGap ?? 0),
+    }
+  })()
   const editorRepair = state.repairs.find(item => item.id === editorId) ?? null
   const swapOptions = [
     { value: 'main', label: state.fontName + gt('（主字体）') },
@@ -623,7 +655,7 @@ export default function App() {
   useEffect(() => {
     const frame = requestAnimationFrame(() => renderPreview())
     return () => cancelAnimationFrame(frame)
-  }, [state.previewText, state.showBounds, state.previews, state.edits, state.overrides, state.originalFont])
+  }, [state.previewText, state.showBounds, state.previews, state.edits, state.overrides, state.originalFont, state.previewPlatform])
 
   // 预览窗口显隐持久化：状态栏开关与浮窗关闭按钮都会改 previewVisible，统一在此落盘。
   useEffect(() => {
@@ -672,6 +704,11 @@ export default function App() {
   const undo = () => {
     if (store.undo()) store.toast(gt('已撤销上一步'))
     else store.toast(gt('没有可撤销的操作'))
+  }
+
+  const redo = () => {
+    if (store.redo()) store.toast(gt('已重做上一步'))
+    else store.toast(gt('没有可重做的操作'))
   }
 
   const addRepairs = async (files: File[]) => {
@@ -770,6 +807,22 @@ export default function App() {
     }
   }
 
+  const runCheck = async () => {
+    if (checking) return
+    setChecking(true); setCheckResult(null)
+    try {
+      const id = toast.loading(gt('正在检查字体…'))
+      const result = await checkCurrentFont()
+      toast.dismiss(id)
+      setCheckResult(result)
+      if (!result) return
+      if (result.ok && !result.warnings.length) store.toast(gt('检查通过，未发现问题'))
+      else store.toast(gt('检查完成，请查看报告'))
+    } catch (e) {
+      store.toast(gt('检查失败：') + (e instanceof Error ? e.message : String(e)))
+    } finally { setChecking(false) }
+  }
+
   const changeExportFormat = (value: ExportFormat) => {
     setExportFormat(value)
     if (!exportNameEdited) setExportName(defaultExportBase(value, clockVersion))
@@ -791,6 +844,50 @@ export default function App() {
     setFontMeta({ family: state.fontFamily, style: state.fontStyle })
     setFontNameOpen(true)
   }
+
+  // 全局快捷键：始终读取最新 handler，避免 effect 频繁重注册。
+  const shortcutsRef = useRef({ undo, redo, openExport, doExport, downloadConfig: () => downloadConfig(),
+    setMainTab, setAdjustTab, setHelpOpen, setSearchOpen, setGlyphCompareOpen,
+    fontInput: () => fontFileRef.current?.click(), setPreviewVisible })
+  useEffect(() => {
+    shortcutsRef.current = { undo, redo, openExport, doExport, downloadConfig: () => downloadConfig(),
+      setMainTab, setAdjustTab, setHelpOpen, setSearchOpen, setGlyphCompareOpen,
+      fontInput: () => fontFileRef.current?.click(), setPreviewVisible }
+  })
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
+      const mod = e.ctrlKey || e.metaKey
+      const h = shortcutsRef.current
+      if (mod && e.key.toLowerCase() === 'z') {
+        if (typing) return
+        e.preventDefault()
+        if (e.shiftKey) h.redo(); else h.undo()
+        return
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        if (typing) return
+        e.preventDefault(); h.redo(); return
+      }
+      if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); h.fontInput(); return }
+      if (mod && e.key.toLowerCase() === 'e') { if (typing) return; e.preventDefault(); h.openExport(); return }
+      if (mod && e.key.toLowerCase() === 's') { if (typing) return; e.preventDefault(); h.downloadConfig(); return }
+      // Alt+1/2/3/4 切换主工作区；不在输入控件中触发。
+      if (e.altKey && !mod && !typing) {
+        const map: Record<string, string> = { '1': 'adjust', '2': 'repair', '3': 'replace' }
+        if (map[e.key]) { e.preventDefault(); h.setMainTab(map[e.key]); h.setAdjustTab('global'); }
+        return
+      }
+      // Ctrl+/ 或 ? 打开帮助
+      if ((mod && e.key === '/') || (!mod && e.key === '?' && !typing)) {
+        e.preventDefault(); h.setHelpOpen(true); return
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -824,10 +921,15 @@ export default function App() {
                   <TooltipContent>{gt('更多')}</TooltipContent>
                 </Tooltip>
                 <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={downloadProject}><Package />{gt('保存项目')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => projectFileRef.current?.click()}><PackageOpen />{gt('打开项目')}</DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={downloadConfig}><Save />{gt('保存配置')}</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => configFileRef.current?.click()}><FolderOpen />{gt('载入配置')}</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search />{gt('字符速查')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => { setGlyphCompareChar(''); setGlyphCompareOpen(true) }}><ScanSearch />{gt('单字形放大对比')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setVfEditorOpen(true)}><SlidersHorizontal />{gt('可变字体轴向编辑')}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               </div>
@@ -839,6 +941,11 @@ export default function App() {
               <input ref={configFileRef} type="file" accept=".json" hidden onChange={e => {
                 const file = e.target.files?.[0]
                 if (file) void loadConfigFile(file)
+                e.target.value = ''
+              }} />
+              <input ref={projectFileRef} type="file" accept=".zizao.json,application/json" hidden onChange={e => {
+                const file = e.target.files?.[0]
+                if (file) void loadProjectFile(file)
                 e.target.value = ''
               }} />
             </div>
@@ -865,7 +972,17 @@ export default function App() {
             <Checkbox checked={state.showBounds} onCheckedChange={v => store.setShowBounds(v === true)} />{gt('显示边界')}
           </label>
           <IconButton label={gt('撤销')} onClick={undo}><Undo2 /></IconButton>
+          <IconButton label={gt('重做')} onClick={redo}><Redo2 /></IconButton>
           <Button type="button" variant="outline" size="sm" onClick={() => renderPreview()}><RefreshCw />{gt('刷新预览')}</Button>
+          <ViewSelect className="w-28" ariaLabel={gt('平台渲染预览')}
+            value={state.previewPlatform ?? 'native'}
+            onValueChange={v => store.setPreviewPlatform(v === 'native' ? null : v as 'ios' | 'android' | 'windows')}
+            options={[
+              { value: 'native', label: gt('原生'), icon: <Monitor /> },
+              { value: 'ios', label: 'iOS', icon: <Smartphone /> },
+              { value: 'android', label: 'Android', icon: <Smartphone /> },
+              { value: 'windows', label: 'Windows', icon: <Monitor /> },
+            ]} />
           <label className="inline-check gap-2">
             <Switch checked={state.notifyOn} onCheckedChange={store.setNotifyOn} />{gt('通知')}
           </label>
@@ -946,6 +1063,27 @@ export default function App() {
             <section className={'panel' + (mainTab === 'adjust' ? ' active' : '')} id="panel-adjust">
               <div className={'sub-panel' + (adjustTab === 'global' ? ' active' : '')} id="sub-global">
                 <p className="hint">{gt('未改动的项保持字体原样；只有你调整过的项才会写入导出文件。')}</p>
+                <div className="metrics-row">
+                  <span className="field-label">{gt('字体度量')}</span>
+                  <label className="metric-field">{gt('上伸')}
+                    <Input type="number" className="h-8 w-24" value={state.metrics.ascender ?? ''}
+                      placeholder={String(origMetrics.ascender)}
+                      onChange={e => store.setMetrics({ ascender: e.target.value === '' ? null : Number(e.target.value) })} />
+                  </label>
+                  <label className="metric-field">{gt('下伸')}
+                    <Input type="number" className="h-8 w-24" value={state.metrics.descender ?? ''}
+                      placeholder={String(origMetrics.descender)}
+                      onChange={e => store.setMetrics({ descender: e.target.value === '' ? null : Number(e.target.value) })} />
+                  </label>
+                  <label className="metric-field">{gt('行距')}
+                    <Input type="number" className="h-8 w-24" value={state.metrics.lineGap ?? ''}
+                      placeholder={String(origMetrics.lineGap)}
+                      onChange={e => store.setMetrics({ lineGap: e.target.value === '' ? null : Number(e.target.value) })} />
+                  </label>
+                  <Button type="button" variant="ghost" size="sm"
+                    onClick={() => store.setMetrics({ ascender: null, descender: null, lineGap: null })}>{gt('重置')}</Button>
+                  <span className="field-help w-full">{gt('单位为字体单位（原值见输入框提示）；留空表示保持原字体。影响导出字体的行高与排版。')}</span>
+                </div>
                 <GlassFields id="globalFields" scope="global" cp={null} insertAfter="fine">
                   <div className="field-row exclude-row">
                     <label className="field-label">{gt('排除字符')}</label>
@@ -962,7 +1100,7 @@ export default function App() {
               <div className={'sub-panel' + (adjustTab === 'specific' ? ' active' : '')} id="sub-specific">
                 <div className="specific-target">
                   <label className="field-label">{gt('目标字符')}</label>
-                  <Input className="h-8 w-20 text-center" placeholder={gt('的')} value={specificChar} onChange={e => setSpecificChar(e.target.value)} />
+                  <Input className="h-8 w-32 text-center" placeholder={gt('可输入多个字符')} value={specificChar} onChange={e => setSpecificChar(e.target.value)} />
                   <label className="inline-check gap-2"><Checkbox checked={!!state.edits._batch?.['48']} onCheckedChange={v => store.setBatchTargets('digits', v === true)} />{gt('全部数字')}</label>
                   <label className="inline-check gap-2"><Checkbox checked={!!state.edits._batch?.['65281']} onCheckedChange={v => store.setBatchTargets('symbols', v === true)} />{gt('全部符号')}</label>
                   <Button type="button" variant="outline" size="sm" onClick={() => setBatchOpen(prev => !prev)}><List />{gt('批量字符')}</Button>
@@ -990,15 +1128,19 @@ export default function App() {
                     </div>
                   </div>
                 )}
-                <p className="hint">{specificCp ? gt('正在编辑字符「') + Array.from(specificChar)[0] + '」' : gt('先确定字符，再调整下方参数，最后点“应用”。')}</p>
-                <GlassFields id="specificFields" scope="specific" cp={specificCp} />
+                <p className="hint">
+                  {batchCount > 1
+                    ? gt('正在批量编辑 ') + batchCount + gt(' 个字符；下方调整会同时应用到全部目标。')
+                    : (specificCp ? gt('正在编辑字符「') + Array.from(specificChar)[0] + '」' : gt('先确定字符，再调整下方参数，最后点“应用”。'))}
+                </p>
+                <GlassFields id="specificFields" scope="specific" cp={specificCp} extraCps={extraCps} />
                 <div className="inline-actions" style={{ marginTop: 12 }}>
                   <Button type="button" size="sm" onClick={() => { store.pushHistory(); store.saveLocal(); store.toast(gt('已应用')) }}><Check />{gt('应用')}</Button>
                   <Button type="button" variant="outline" size="sm" onClick={() => {
-                    if (specificCp === null) { store.toast(gt('请先输入字符')); return }
-                    store.clearSpecific(specificCp)
-                    store.toast(gt('已清除'))
-                  }}><Eraser />{gt('清除该字符调整')}</Button>
+                    if (!allTargetCps.length) { store.toast(gt('请先输入字符')); return }
+                    store.clearSpecificMany(allTargetCps)
+                    store.toast(gt('已清除') + ' ' + allTargetCps.length + gt(' 个字符'))
+                  }}><Eraser />{gt('清除所选字符')}</Button>
                   <Button type="button" variant="outline" size="sm" onClick={() => { store.centerQuotes(); store.toast(gt('引号已按数字样式居中')) }}><AlignCenter />{gt('引号按数字居中')}</Button>
                 </div>
               </div>
@@ -1098,6 +1240,7 @@ export default function App() {
                   <Button type="button" variant="outline" size="sm" onClick={() => store.addSwapRow()}><Plus />{gt('添加一行')}</Button>
                   <Button type="button" size="sm" onClick={() => execSwap(swapFont)}><ArrowLeftRight />{gt('执行互换')}</Button>
                   <Button type="button" variant="outline" size="sm" onClick={undo}><Undo2 />{gt('上一步')}</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={redo}><Redo2 />{gt('下一步')}</Button>
                 </div>
               </div>
             </section>
@@ -1121,7 +1264,7 @@ export default function App() {
                 <li><strong className="text-foreground">{gt('字体调整')}</strong>{gt('：全局调整作用于全部字符；指定字符只影响你选中的字或批量字符。未改动的项保持字体原样。')}</li>
                 <li><strong className="text-foreground">{gt('字体修符')}</strong>{gt('：把黑白高对比图片或画板手绘转成矢量字形，再指定给它一个字符；也能新增字体里没有的符号。')}</li>
                 <li><strong className="text-foreground">{gt('字体替换')}</strong>{gt('：字体间替换按列表优先级取用其他字体的字形；字体内互换按快照同时执行，可实现循环互换。')}</li>
-                <li><strong className="text-foreground">{gt('导出字体')}</strong>{gt('：可修改字体内部名称，并按需导出 TTF、VF 可变字体、SFUI、TTC 合集或锁屏 TTC，用于 iOS 系统字体替换。')}</li>
+                <li><strong className="text-foreground">{gt('导出字体')}</strong>{gt('：可修改字体内部名称，并按需导出 TTF、WOFF/WOFF2 网页字体、VF 可变字体、SFUI、TTC 合集或锁屏 TTC，用于 Web 与 iOS 系统字体替换。点击“检查字体”可在导出前扫描必要表、命名、字符映射与预览文字缺字，给出健康报告。')}</li>
               </ul>
             </section>
             <Separator />
@@ -1140,11 +1283,26 @@ export default function App() {
             <section>
               <h3 className="mb-2 font-semibold">{gt('提示')}</h3>
               <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
-                <li>{gt('配置可保存为 JSON 后再次载入，方便复用或接着编辑。')}</li>
+                <li>{gt('配置可保存为 JSON 后再次载入，方便复用或接着编辑；如需连字体一起归档，用“保存项目”导出 .zizao.json（含字体与全部编辑、偏好），再用“打开项目”完整恢复。')}</li>
                 <li>{gt('对比窗的缩放对原字体与修改后同步生效；预览文字、缩放和「显示边界」只影响查看，不会写进字体文件。')}</li>
-                <li>{gt('顶栏图标可切换语言、配色（浅色 / 深色 / 跟随系统）、页面背景与更多工具；状态栏可编辑字体名称、设置预览文字、显示边界、撤销、刷新预览、开关通知与预览窗口。')}</li>
+                <li>{gt('顶栏图标可切换语言、配色（浅色 / 深色 / 跟随系统）、页面背景与更多工具；状态栏可编辑字体名称、设置预览文字、显示边界、撤销/重做、刷新预览、开关通知与预览窗口。')}</li>
                 <li>{gt('语言、主题、背景、预览文字、显示边界 / 通知 / 预览窗口开关，以及浮动窗的位置、尺寸和透明度会保存在本机浏览器，刷新后保持；清除浏览器数据会重置。')}</li>
               </ul>
+            </section>
+            <Separator />
+            <section>
+              <h3 className="mb-2 font-semibold">{gt('快捷键')}</h3>
+              <div className="shortcut-grid text-muted-foreground">
+                <span><kbd>Ctrl/⌘</kbd> + <kbd>Z</kbd></span><span>{gt('撤销')}</span>
+                <span><kbd>Ctrl/⌘</kbd> + <kbd>Y</kbd></span><span>{gt('重做')}</span>
+                <span><kbd>Ctrl/⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></span><span>{gt('重做')}</span>
+                <span><kbd>Ctrl/⌘</kbd> + <kbd>O</kbd></span><span>{gt('导入字体')}</span>
+                <span><kbd>Ctrl/⌘</kbd> + <kbd>E</kbd></span><span>{gt('导出字体')}</span>
+                <span><kbd>Ctrl/⌘</kbd> + <kbd>S</kbd></span><span>{gt('保存配置')}</span>
+                <span><kbd>Alt</kbd> + <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></span><span>{gt('切换字体调整 / 修符 / 替换')}</span>
+                <span><kbd>Ctrl/⌘</kbd> + <kbd>/</kbd></span><span>{gt('打开帮助')}</span>
+              </div>
+              <p className="hint mt-2">{gt('在输入框内输入时，撤销/重做与部分快捷键不会触发，以免影响编辑文字。')}</p>
             </section>
           </div>
         </DialogContent>
@@ -1251,11 +1409,29 @@ export default function App() {
             )}
 
             {exportNote && <p className="hint">{exportNote}</p>}
-            {['sfui', 'ttc', 'clockttc', 'vf'].includes(exportFormat) && (
+            {['woff', 'woff2', 'sfui', 'ttc', 'clockttc', 'vf'].includes(exportFormat) && (
               <p className="hint">{gt('该格式由内置的本地字体引擎构建，首次使用需启动引擎，可能耗时数秒。')}</p>
+            )}
+            {checkResult && (
+              <div className={'font-check-report' + (checkResult.ok ? ' ok' : ' bad')}>
+                <div className="font-check-title">
+                  {checkResult.ok ? <Check /> : <CircleHelp />}
+                  {checkResult.ok ? gt('检查通过') : gt('发现问题')}
+                  <span className="text-muted-foreground">
+                    {checkResult.info.unitsPerEm !== undefined && 'UPM ' + checkResult.info.unitsPerEm}
+                    {checkResult.info.glyphCount !== undefined && ' · ' + checkResult.info.glyphCount + gt(' 字形')}
+                    {checkResult.info.cmapCount !== undefined && ' · ' + checkResult.info.cmapCount + gt(' 字符映射')}
+                  </span>
+                </div>
+                {checkResult.errors.map((msg, i) => <div key={'e' + i} className="font-check-error">✕ {gt(msg.key, msg.vars)}</div>)}
+                {checkResult.warnings.map((msg, i) => <div key={'w' + i} className="font-check-warn">! {gt(msg.key, msg.vars)}</div>)}
+              </div>
             )}
           </div>
           <DialogFooter className="mt-4">
+            <Button type="button" variant="ghost" size="sm" disabled={checking || exporting} onClick={() => void runCheck()}>
+              {checking ? <LoaderCircle className="animate-spin" /> : <CircleHelp />}{gt('检查字体')}
+            </Button>
             <Button type="button" variant="outline" size="sm" disabled={exporting} onClick={() => setExportOpen(false)}><X />{gt('取消')}</Button>
             <Button type="button" size="sm" disabled={exporting} onClick={() => void doExport()}>
               {exporting ? <LoaderCircle className="animate-spin" /> : <Download />}{exporting ? gt('导出中') : gt('导出')}
@@ -1387,6 +1563,9 @@ export default function App() {
       />
 
       <DrawDialog open={drawOpen} onClose={() => setDrawOpen(false)} onConfirm={dataURL => { void addDrawnRepair(dataURL) }} />
+
+      <GlyphCompareDialog open={glyphCompareOpen} onOpenChange={setGlyphCompareOpen} initialChar={glyphCompareChar} />
+      <VFEditorDialog open={vfEditorOpen} onOpenChange={setVfEditorOpen} />
     </TooltipProvider>
   )
 }

@@ -1,6 +1,6 @@
 import { gt } from '@/i18n'
 /* 业务流程服务：只调用 store 和字体引擎，不碰 DOM 控件。 */
-import { store, cpOf, type FontAsset, type GlyphCommands, type Override, type Repair, type Config } from '../store'
+import { store, cpOf, type FontAsset, type GlyphCommands, type Override, type Repair, type Config, type ProjectData } from '../store'
 
 type Engine = {
   baseGlyph: (cp: number) => { commands: GlyphCommands; advanceWidth: number; upm: number } | null
@@ -9,7 +9,7 @@ type Engine = {
   buildExportFont: (onProgress: (done: number, total: number) => void) => Promise<ArrayBuffer>
   buildMasterAtWeight: (weight: number) => Promise<ArrayBuffer>
   download: (buffer: ArrayBuffer, name: string) => void
-  render: (canvas: HTMLCanvasElement | null, text: string, edited: boolean, zoom: number, showBounds: boolean) => void
+  render: (canvas: HTMLCanvasElement | null, text: string, edited: boolean, zoom: number, showBounds: boolean, platform?: 'ios' | 'android' | 'windows' | null) => void
 }
 
 type Globals = {
@@ -24,6 +24,9 @@ type Globals = {
     buildSFUI: (ttf: ArrayBuffer, onNote?: (msg: string) => void) => Promise<ArrayBuffer>
     buildClockTTC: (ttf: ArrayBuffer, version: string, onNote?: (msg: string) => void) => Promise<ArrayBuffer>
     buildVF: (buildMaster: (weight: number) => Promise<ArrayBuffer>, range: { min: number; max: number }, onNote?: (msg: string) => void) => Promise<ArrayBuffer>
+    buildWoff: (ttf: ArrayBuffer, flavor: 'woff' | 'woff2', onNote?: (msg: string) => void) => Promise<ArrayBuffer>
+    buildVFInstance: (ttf: ArrayBuffer, axes: Record<string, number>, onNote?: (msg: string) => void) => Promise<ArrayBuffer>
+    checkFont: (ttf: ArrayBuffer, previewText: string) => FontCheck
     missingFor: (ttf: ArrayBuffer, format: string, roster: unknown) => number[]
     loadRosters: () => Promise<unknown>
   }
@@ -31,7 +34,15 @@ type Globals = {
 
 const w = window as unknown as Globals
 
-export type ExportFormat = 'ttf' | 'vf' | 'sfui' | 'ttc' | 'clockttc'
+export type ExportFormat = 'ttf' | 'woff' | 'woff2' | 'vf' | 'sfui' | 'ttc' | 'clockttc'
+
+export type CheckIssue = { key: string; vars?: Record<string, string | number> }
+export type FontCheck = {
+  ok: boolean
+  errors: CheckIssue[]
+  warnings: CheckIssue[]
+  info: { unitsPerEm?: number; glyphCount?: number; cmapCount?: number; nameIds?: number[] }
+}
 
 export function downloadBuffer(buffer: ArrayBuffer, name: string, mime: string) {
   const blob = new Blob([buffer], { type: mime })
@@ -148,11 +159,48 @@ export async function importFont(file: File) {
     const font = asset.font as { glyphs?: unknown[]; names?: Record<string, { zh?: string; en?: string }> }
     const family = font.names?.fontFamily?.zh || font.names?.fontFamily?.en || asset.name
     store.setFontLoaded({ buffer: asset.buffer, font: asset.font, name: asset.name, family })
-    store.toast(gt('字体导入成功'))
+    // 可变字体：读取 fvar 轴定义，供轴向编辑面板使用。
+    const fvar = (font as { tables?: { fvar?: { axes?: { tag: string; minValue: number; defaultValue: number; maxValue: number; name?: Record<string, string> }[] } } }).tables?.fvar
+    const axes = (fvar?.axes ?? []).map(a => ({
+      tag: a.tag,
+      min: a.minValue,
+      max: a.maxValue,
+      def: a.defaultValue,
+      name: a.name?.zh || a.name?.en || a.tag,
+    }))
+    store.setVFAxes(axes)
+    store.toast(axes.length ? gt('字体导入成功（检测到可变字体）') : gt('字体导入成功'))
   } catch {
     store.setStatus('字体解析失败')
     store.toast(gt('无法解析该字体文件（仅支持 TTF/OTF）'))
   }
+}
+
+/** 把导入的可变字体按当前轴值实例化为静态 TTF（不改变工作区字体）。 */
+export async function instantiateVF(axes: Record<string, number>, onNote?: (msg: string) => void): Promise<ArrayBuffer> {
+  const state = store.getState()
+  if (!state.originalBuffer) throw new Error(gt('请先导入字体'))
+  const af = w.AppleFormats
+  if (!af) throw new Error(gt('格式引擎尚未加载'))
+  return af.buildVFInstance(state.originalBuffer, axes, onNote)
+}
+
+/** 将当前轴值实例化后的字体作为新的工作字体载入。 */
+export async function applyVFInstanceAsFont(axes: Record<string, number>, onNote?: (msg: string) => void) {
+  const buffer = await instantiateVF(axes, onNote)
+  if (!w.opentype) throw new Error(gt('opentype.js 尚未加载'))
+  const font = w.opentype.parse(buffer.slice(0))
+  const names = (font as { names?: Record<string, { zh?: string; en?: string }> }).names
+  const family = names?.fontFamily?.zh || names?.fontFamily?.en || 'VF Instance'
+  store.setFontLoaded({ buffer, font, name: family, family })
+  store.setVFAxes([]) // 实例化后不再是可变字体
+}
+
+/** 导出当前轴值实例化后的静态 TTF。 */
+export async function exportVFInstance(axes: Record<string, number>, fileName: string, onNote?: (msg: string) => void) {
+  const buffer = await instantiateVF(axes, onNote)
+  downloadBuffer(buffer, (fileName || 'variable-instance') + '.ttf', 'font/ttf')
+  store.toast(gt('字体已导出'))
 }
 
 export function traceImage(dataURL: string): Promise<string> {
@@ -409,7 +457,10 @@ export function defaultExportBase(format: ExportFormat, clockVersion: 'ios15' | 
 
 /** 各格式对应的文件扩展名。 */
 export function exportExtension(format: ExportFormat) {
-  return format === 'ttc' || format === 'clockttc' ? '.ttc' : '.ttf'
+  if (format === 'ttc' || format === 'clockttc') return '.ttc'
+  if (format === 'woff') return '.woff'
+  if (format === 'woff2') return '.woff2'
+  return '.ttf'
 }
 
 /** 各格式共用的导出入口。进度按 0..1 汇报，供通知进度条显示。 */
@@ -425,6 +476,14 @@ export async function exportFont(options: ExportOptions, onProgress?: (value: nu
     if (format === 'ttf') {
       const buffer = await engine().buildExportFont((done, total) => progress(total ? done / total : 0))
       engine().download(buffer, base + ext)
+    } else if (format === 'woff' || format === 'woff2') {
+      const af = w.AppleFormats
+      if (!af) throw new Error(gt('格式引擎尚未加载'))
+      const ttf = await engine().buildExportFont((done, total) => progress((total ? done / total : 0) * 0.5))
+      const note = (msg: string) => onNote?.(msg)
+      const buffer = await af.buildWoff(ttf, format, (msg: string) => { note(msg); progress(0.75) })
+      progress(1)
+      downloadBuffer(buffer, base + ext, format === 'woff2' ? 'font/woff2' : 'font/woff')
     } else {
       const af = w.AppleFormats
       if (!af) throw new Error(gt('格式引擎尚未加载'))
@@ -466,6 +525,16 @@ export async function exportFont(options: ExportOptions, onProgress?: (value: nu
   }
 }
 
+/** 检查当前编辑结果（先生成静态 TTF 再扫描结构）。 */
+export async function checkCurrentFont(onProgress?: (value: number) => void): Promise<FontCheck | null> {
+  const state = store.getState()
+  if (!state.originalFont) { store.toast(gt('请先导入字体')); return null }
+  const af = w.AppleFormats
+  if (!af) { store.toast(gt('格式引擎尚未加载')); return null }
+  const ttf = await engine().buildExportFont((done, total) => onProgress?.(total ? done / total : 0))
+  return af.checkFont(ttf, state.previewText || '')
+}
+
 export async function exportTTF(onProgress?: (value: number) => void) {
   return exportFont({ format: 'ttf' }, onProgress)
 }
@@ -494,10 +563,103 @@ export async function loadConfigFile(file: File) {
   }
 }
 
+/** ArrayBuffer → base64，分块避免大字体触发栈溢出 / 参数过长。 */
+function bufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer)
+  const CHUNK = 0x8000
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + CHUNK)))
+  }
+  return btoa(binary)
+}
+
+/** base64 → ArrayBuffer。 */
+function base64ToBuffer(b64: string): ArrayBuffer {
+  const binary = atob(b64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes.buffer
+}
+
+/** 保存完整项目（字体 + 编辑 + 偏好）为 .zizao.json 文件。 */
+export function downloadProject() {
+  const data = store.exportProject()
+  if (!data) { store.toast(gt('请先导入字体')); return }
+  const payload = {
+    format: data.format,
+    version: data.version,
+    savedAt: data.savedAt,
+    fontName: data.fontName,
+    fontFamily: data.fontFamily,
+    fontStyle: data.fontStyle,
+    fontBase64: bufferToBase64(data.fontBuffer),
+    edits: data.edits,
+    overrides: data.overrides,
+    repairs: data.repairs,
+    swaps: data.swaps,
+    metrics: data.metrics,
+    replaceFonts: data.replaceFonts.map(f => ({ name: f.name, base64: bufferToBase64(f.buffer) })),
+    prefs: data.prefs,
+  }
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = (data.fontName || '字造项目').replace(/[\\/:*?"<>|]/g, '_') + '.zizao.json'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000)
+  store.toast(gt('项目已保存'))
+}
+
+/** 载入项目文件：解析字体二进制与全部编辑状态。 */
+export async function loadProjectFile(file: File) {
+  try {
+    const raw = JSON.parse(await file.text()) as Record<string, unknown>
+    if (raw.format !== 'zizao-project' || typeof raw.fontBase64 !== 'string') {
+      store.toast(gt('项目文件格式错误'))
+      return
+    }
+    if (!w.opentype) throw new Error(gt('opentype.js 尚未加载'))
+    const fontBuffer = base64ToBuffer(raw.fontBase64)
+    const parsedFont = w.opentype.parse(fontBuffer.slice(0))
+    const data: ProjectData = {
+      format: 'zizao-project',
+      version: Number(raw.version) || 1,
+      savedAt: String(raw.savedAt || ''),
+      fontName: String(raw.fontName || ''),
+      fontFamily: String(raw.fontFamily || ''),
+      fontStyle: String(raw.fontStyle || 'Regular'),
+      fontBuffer,
+      edits: (raw.edits ?? {}) as ProjectData['edits'],
+      overrides: (raw.overrides ?? {}) as ProjectData['overrides'],
+      repairs: (raw.repairs ?? []) as ProjectData['repairs'],
+      swaps: (raw.swaps ?? []) as ProjectData['swaps'],
+      metrics: (raw.metrics ?? { ascender: null, descender: null, lineGap: null }) as ProjectData['metrics'],
+      replaceFonts: [],
+      prefs: (raw.prefs ?? {}) as ProjectData['prefs'],
+    }
+    store.loadProject(data, parsedFont)
+    // 替换字体逐个解析还原（解析失败则跳过，不影响主字体）
+    const replaceRaw = Array.isArray(raw.replaceFonts) ? raw.replaceFonts as { name: string; base64: string }[] : []
+    for (const item of replaceRaw) {
+      try {
+        const buf = base64ToBuffer(item.base64)
+        store.addReplaceFont({ name: item.name, font: w.opentype.parse(buf.slice(0)), buffer: buf })
+      } catch { /* 跳过无法解析的替换字体 */ }
+    }
+    store.toast(gt('项目已载入'))
+  } catch {
+    store.toast(gt('项目文件格式错误'))
+  }
+}
+
 export function renderPreview() {
   const state = store.getState()
   const orig = document.getElementById('previewOrig') as HTMLCanvasElement | null
   const mod = document.getElementById('previewMod') as HTMLCanvasElement | null
-  engine().render(orig, state.previewText || ' ', false, state.previews.orig, false)
-  engine().render(mod, state.previewText || ' ', true, state.previews.mod, state.showBounds)
+  engine().render(orig, state.previewText || ' ', false, state.previews.orig, false, state.previewPlatform)
+  engine().render(mod, state.previewText || ' ', true, state.previews.mod, state.showBounds, state.previewPlatform)
 }

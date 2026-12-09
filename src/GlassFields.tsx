@@ -7,10 +7,12 @@ import { store } from './store'
 import { useEditorState } from './useStore'
 import { gt } from '@/i18n'
 
-export default function GlassFields({ id, scope, cp, insertAfter, children }: {
+export default function GlassFields({ id, scope, cp, extraCps, insertAfter, children }: {
   id: string
   scope: 'global' | 'specific'
   cp: number | null
+  /** 批量编辑时除主字符外同步应用字段变更的字符码点。 */
+  extraCps?: number[]
   insertAfter?: string
   children?: ReactNode
 }) {
@@ -24,8 +26,13 @@ export default function GlassFields({ id, scope, cp, insertAfter, children }: {
     const value = valueOf(key, fallback)
     return typeof value === 'number' ? value : fallback
   }
-  const change = (key: string, value: string | number | boolean) =>
-    store.onFieldChange(scope, cp, key, value)
+  const change = (key: string, value: string | number | boolean) => {
+    if (scope === 'specific' && cp !== null && extraCps && extraCps.length) {
+      store.onFieldChangeMulti([cp, ...extraCps], key, value)
+    } else {
+      store.onFieldChange(scope, cp, key, value)
+    }
+  }
 
   return (
     <div className="fields" id={id}>

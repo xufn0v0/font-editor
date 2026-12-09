@@ -82,6 +82,16 @@
       return { path, advanceWidth: adv, upm, params: p };
     },
 
+    /* 完全原始的字形（不含修符与任何调整），供单字形对比使用 */
+    rawGlyph(cp) {
+      if (!APP.originalFont) return null;
+      const g = APP.originalFont.charToGlyph(String.fromCodePoint(cp));
+      if (!g || !g.path || !g.path.commands.length) return null;
+      const path = new opentype.Path();
+      path.commands = g.path.commands.map(c => Object.assign({}, c));
+      return { path, advanceWidth: g.advanceWidth, upm: APP.originalFont.unitsPerEm };
+    },
+
     /* 统一的字重膨胀量：预览与导出共用，避免两侧加粗量不一致 */
     weightDelta(p, upm) {
       const d = Math.round((p.weight - 400) * upm / 20000);
@@ -345,11 +355,23 @@
       return { lines, upm, baseSize };
     },
 
+    /* 平台模拟：各平台常见的文本渲染观感（颜色 / 字重描边 / 字距系数）。
+       仅用于预览对照，不改变字体文件本身。 */
+    platformStyle(platform) {
+      const styles = {
+        ios: { color: '#1c1c1e', weightStroke: 0.006, spacing: 1.02, label: 'iOS' },
+        android: { color: '#202124', weightStroke: 0.004, spacing: 0.99, label: 'Android' },
+        windows: { color: '#000000', weightStroke: 0.010, spacing: 1.0, label: 'Windows' },
+      };
+      return styles[platform] || { color: null, weightStroke: 0, spacing: 1, label: '' };
+    },
+
     /* 渲染预览画布 */
-    render(canvas, text, edited, zoom, showBounds) {
+    render(canvas, text, edited, zoom, showBounds, platform) {
       if (!canvas) return;
       const dpr = window.devicePixelRatio || 1;
       const z = Math.max(0.1, Number(zoom) || 1);
+      const ps = this.platformStyle(platform);
       const wrap = canvas.parentElement;
       const cssW = Math.max(320, wrap.clientWidth - 20);
       // 画布始终铺满窗口；缩放只作用于字形与行高，排版宽度需换算回未缩放坐标系。
@@ -384,8 +406,29 @@
           if (edited && item.glyph) {
             const p = item.glyph.params;
             const rgb = util.hexToRgb(p.color);
-            const color = util.adjustColor(rgb, p.fine, p.brightness, p.hue);
+            let color = util.adjustColor(rgb, p.fine, p.brightness, p.hue);
+            if (platform) color = ps.color || color;
             this.drawPath(ctx, item.glyph.path, color);
+            // 平台字重模拟：叠加一层极细同色描边，近似 iOS/Android/Windows 的渲染差异。
+            if (platform && ps.weightStroke) {
+              ctx.save();
+              ctx.lineWidth = ps.weightStroke / sizeScale;
+              ctx.strokeStyle = color;
+              ctx.lineJoin = 'round';
+              const cmds = item.glyph.path.commands;
+              ctx.beginPath();
+              cmds.forEach(c => {
+                switch (c.type) {
+                  case 'M': ctx.moveTo(c.x, c.y); break;
+                  case 'L': ctx.lineTo(c.x, c.y); break;
+                  case 'Q': ctx.quadraticCurveTo(c.x1, c.y1, c.x, c.y); break;
+                  case 'C': ctx.bezierCurveTo(c.x1, c.y1, c.x2, c.y2, c.x, c.y); break;
+                  case 'Z': ctx.closePath(); break;
+                }
+              });
+              ctx.stroke();
+              ctx.restore();
+            }
             if (showBounds) {
               const b = item.glyph.path.getBoundingBox();
               ctx.save();
@@ -396,10 +439,10 @@
             }
           } else if (font) {
             const g = font.charToGlyph(item.ch);
-            if (g && g.path) this.drawPath(ctx, g.path, '#000');
+            if (g && g.path) this.drawPath(ctx, g.path, platform ? (ps.color || '#000') : '#000');
           }
           ctx.restore();
-          x += adv;
+          x += adv * (platform ? ps.spacing : 1);
         });
         y += lineH;
       });
@@ -680,6 +723,18 @@
         fo.name.fullName = APP.fontFamily + ' ' + (APP.fontStyle || 'Regular');
       }
       if (APP.fontStyle && fo.name) fo.name.fontSubfamily = APP.fontStyle;
+
+      // 6) 字体垂直度量覆盖（hhea + OS/2）。null 保持原样；写入后影响行高与排版。
+      const metrics = APP.metrics || {};
+      const applyMetric = (value, hheaKey, os2Key) => {
+        if (typeof value !== 'number' || !Number.isFinite(value)) return;
+        if (fo.hhea && hheaKey in fo.hhea) fo.hhea[hheaKey] = Math.round(value);
+        const os2 = fo['OS/2'];
+        if (os2 && os2Key) os2[os2Key] = Math.round(value);
+      };
+      applyMetric(metrics.ascender, 'ascent', 'sTypoAscender');
+      applyMetric(metrics.descender, 'descent', 'sTypoDescender');
+      applyMetric(metrics.lineGap, 'lineGap', 'sTypoLineGap');
 
       if (onProgress) { onProgress(9, 10); await yieldFrame(); }
       const buffer = editor.write({ type: 'ttf', hinting: true, kerning: true });

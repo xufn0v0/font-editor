@@ -53,7 +53,20 @@
           lockFileContents: await (await realFetch(blobs['pyodide-lock.json'])).json()
         });
         py.FS.writeFile('/fonttools.whl', await inflate(payload['fonttools-4.56.0-py3-none-any.whl']));
+        const brotliKey = Object.keys(payload).find(k => k.startsWith('brotli-') && k.endsWith('.whl'));
+        if (brotliKey) py.FS.writeFile('/brotli.whl', await inflate(payload[brotliKey]));
         await py.runPythonAsync("import sys\nsys.path.append('/fonttools.whl')\nimport fontTools");
+        if (brotliKey) {
+          try {
+            await py.runPythonAsync(
+              "import zipfile, os\n" +
+              "os.makedirs('/brotli-pkg', exist_ok=True)\n" +
+              "with zipfile.ZipFile('/brotli.whl') as z: z.extractall('/brotli-pkg')\n" +
+              "sys.path.insert(0, '/brotli-pkg')\n" +
+              "import brotli"
+            );
+          } catch (_) { /* WOFF2 不可用时仍可导出其他格式 */ }
+        }
         for (const url of Object.values(blobs)) URL.revokeObjectURL(url);
         return py;
       } finally {
@@ -488,6 +501,58 @@ out = BytesIO(); vf.save(out); open('/vf-output.ttf','wb').write(out.getvalue())
     }
   }
 
+  /* VF 实例化：把导入的可变字体按指定轴值实例化为静态 TTF，用于预览与导出。
+     axes 为 { '<axisTag>': value, ... }，例如 { wght: 700 }。 */
+  async function instantiateVF(py, ttf, axes, onNote) {
+    py.FS.writeFile('/vf-in-source.ttf', new Uint8Array(ttf));
+    py.globals.set('vf_axes_json', JSON.stringify(axes));
+    onNote && onNote('正在按轴向值实例化可变字体…');
+    try {
+      await py.runPythonAsync(`
+import json
+from io import BytesIO
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+f = TTFont('/vf-in-source.ttf')
+axes = json.loads(vf_axes_json)
+inst = instantiateVariableFont(f, axes, inplace=False, optimize=True)
+# 全部轴都已固定：移除可变表，产出真正的静态 TTF。
+for tag in ('fvar','gvar','avar','HVAR','VVAR','MVAR','STAT'):
+    if tag in inst: del inst[tag]
+out = BytesIO(); inst.save(out)
+open('/vf-in-output.ttf', 'wb').write(out.getvalue())
+`);
+      return py.FS.readFile('/vf-in-output.ttf').slice().buffer;
+    } finally {
+      try { py.FS.unlink('/vf-in-source.ttf'); } catch (_) {}
+      try { py.FS.unlink('/vf-in-output.ttf'); } catch (_) {}
+      py.globals.delete('vf_axes_json');
+    }
+  }
+
+  /* WOFF / WOFF2：用 fontTools 把编辑后的静态 TTF 压缩为 Web 字体。
+     WOFF1 用 zlib（Python 内置）；WOFF2 用随包内置的 brotli。 */
+  async function makeWoff(py, ttf, flavor, onNote) {
+    py.FS.writeFile('/woff-source.ttf', new Uint8Array(ttf));
+    py.globals.set('woff_flavor', flavor);
+    onNote && onNote(flavor === 'woff2' ? '正在压缩为 WOFF2…' : '正在压缩为 WOFF…');
+    try {
+      await py.runPythonAsync(`
+from io import BytesIO
+from fontTools.ttLib import TTFont
+f = TTFont('/woff-source.ttf', recalcBBoxes=False, recalcTimestamp=False)
+f.flavor = woff_flavor
+out = BytesIO(); f.save(out)
+open('/woff-output.bin', 'wb').write(out.getvalue())
+`);
+      return py.FS.readFile('/woff-output.bin').slice().buffer;
+    } finally {
+      try { py.FS.unlink('/woff-source.ttf'); } catch (_) {}
+      try { py.FS.unlink('/woff-output.bin'); } catch (_) {}
+      py.globals.delete('woff_flavor');
+    }
+  }
+
   /* 只读校验：covers 检查缺字；返回缺失数量，不阻断（由 UI 决定是否提示） */
   function missingFor(ttf, format, roster) {
     const dir = sfntDirectory(new Uint8Array(ttf));
@@ -505,8 +570,64 @@ out = BytesIO(); vf.save(out); open('/vf-output.ttf','wb').write(out.getvalue())
     return needed.filter(cp => !present.has(cp));
   }
 
+  /* 字体健康校验：纯 JS 扫描结构，返回 {ok, errors[], warnings[], info{}}。
+     previewText 非空时额外检查其中的字符是否被字体覆盖。 */
+  function checkFont(ttf, previewText) {
+    const issues = { errors: [], warnings: [], info: {} };
+    const issue = (key, vars) => ({ key, vars: vars || undefined });
+    let dir;
+    try { dir = sfntDirectory(new Uint8Array(ttf)); }
+    catch (e) { issues.errors.push(issue('字体结构解析失败：{detail}', { detail: String(e && e.message || e) })); return issues; }
+    const dv = new DataView(ttf instanceof ArrayBuffer ? ttf : new Uint8Array(ttf).buffer);
+    const has = t => dir.has(t);
+    // 1) 必要表（sfntDirectory 已校验核心表，这里列出完整推荐表）
+    const recommended = ['head', 'hhea', 'maxp', 'OS/2', 'hmtx', 'cmap', 'glyf', 'loca', 'name', 'post'];
+    const missing = recommended.filter(t => !has(t));
+    if (missing.length) issues.errors.push(issue('缺少必要表：{tables}', { tables: missing.join(', ') }));
+    // 2) unitsPerEm
+    if (has('head') && dir.get('head').length >= 18) {
+      const upm = dv.getUint16(dir.get('head').start + 18);
+      issues.info.unitsPerEm = upm;
+      if (upm < 16 || upm > 16384) issues.errors.push(issue('unitsPerEm 超出合法范围（16–16384）：{upm}', { upm }));
+      else if ((upm & (upm - 1)) !== 0) issues.warnings.push(issue('unitsPerEm 非 2 的幂，部分平台可能渲染异常：{upm}', { upm }));
+    }
+    // 3) 命名表：至少要有 family(1) 与 PostScript(6)
+    if (has('name') && dir.get('name').length >= 6) {
+      const d = dir.get('name').data, ndv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+      const count = ndv.getUint16(2);
+      const ids = new Set();
+      for (let i = 0; i < count && 6 + i * 12 + 12 <= d.length; i++) {
+        const p = 6 + i * 12;
+        ids.add(ndv.getUint16(p + 6));
+      }
+      issues.info.nameIds = [...ids].sort((a, b) => a - b);
+      if (!ids.has(1)) issues.errors.push(issue('名称表缺少字体族名（name ID 1）'));
+      if (!ids.has(6)) issues.warnings.push(issue('名称表缺少 PostScript 名（name ID 6），部分系统会回退'));
+    }
+    // 4) glyph 数
+    if (has('maxp') && dir.get('maxp').length >= 6) {
+      issues.info.glyphCount = dv.getUint16(dir.get('maxp').start + 4);
+    }
+    // 5) cmap 覆盖与预览文字缺字
+    let present = new Set();
+    if (has('cmap')) {
+      try {
+        present = cmapCoverage(dir.get('cmap').data);
+        issues.info.cmapCount = present.size;
+        if (!present.size) issues.warnings.push(issue('cmap 中没有任何可用字符映射'));
+      } catch (e) { issues.errors.push(issue('cmap 解析失败：{detail}', { detail: String(e && e.message || e) })); }
+    }
+    if (previewText) {
+      const missingChars = [...new Set(Array.from(previewText))]
+        .filter(ch => ch.trim() && !present.has(ch.codePointAt(0)));
+      if (missingChars.length) issues.warnings.push(issue('预览文字中缺少 {count} 个字符：{chars}', { count: missingChars.length, chars: missingChars.join('') }));
+    }
+    issues.ok = issues.errors.length === 0;
+    return issues;
+  }
+
   const api = {
-    loadCompiler, loadRosters, sfntDirectory, makeTtc, missingFor,
+    loadCompiler, loadRosters, sfntDirectory, makeTtc, missingFor, checkFont,
 
     /* 纯 JS TTC，无需 Pyodide */
     async buildTTC(ttf, onNote) {
@@ -530,6 +651,16 @@ out = BytesIO(); vf.save(out); open('/vf-output.ttf','wb').write(out.getvalue())
     async buildVF(buildMaster, range, onNote) {
       const py = await loadCompiler(onNote);
       return makeVf(py, buildMaster, range, onNote);
+    },
+
+    async buildWoff(ttf, flavor, onNote) {
+      const py = await loadCompiler(onNote);
+      return makeWoff(py, ttf, flavor, onNote);
+    },
+
+    async buildVFInstance(ttf, axes, onNote) {
+      const py = await loadCompiler(onNote);
+      return instantiateVF(py, ttf, axes, onNote);
     }
   };
 

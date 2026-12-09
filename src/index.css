@@ -284,6 +284,26 @@ textarea{resize:vertical}
 .tool-field{display:inline-flex;align-items:center;gap:5px;margin:0;font-size:12px}
 .editor-canvas-wrap{display:grid;place-items:center;background:#fff;border-radius:12px;border:1px solid var(--border);overflow:auto;max-height:60vh}
 .editor-canvas-wrap canvas{max-width:100%;background:#fff;cursor:crosshair;touch-action:none}
+/* ===== 单字形放大对比 ===== */
+.glyph-compare-canvas{width:100%;height:auto;max-height:55vh;background:#fff;border:1px solid var(--border);border-radius:12px;display:block}
+.diff-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.diff-orig{background:#ef4444}
+.diff-mod{background:#2563eb}
+/* ===== 字体度量编辑 ===== */
+.metrics-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--muted)}
+.metrics-row .metric-field{display:inline-flex;align-items:center;gap:5px;font-size:12px}
+/* ===== 快捷键表 ===== */
+.shortcut-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:center;font-size:12px}
+.shortcut-grid kbd{display:inline-block;padding:1px 6px;border:1px solid var(--border);border-radius:5px;background:var(--muted);font-family:ui-monospace,monospace;font-size:11px;line-height:1.5}
+/* ===== 可变字体轴向编辑 ===== */
+.vf-axis-row{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--muted)}
+/* ===== 字体校验报告 ===== */
+.font-check-report{padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--muted);font-size:12px;line-height:1.6}
+.font-check-report.ok{border-color:#86efac}.font-check-report.bad{border-color:#fca5a5}
+.font-check-title{display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:4px}
+.font-check-title svg{width:14px;height:14px}
+.font-check-title .text-muted-foreground{font-weight:400}
+.font-check-error{color:#dc2626}.font-check-warn{color:#d97706}
 
 /* ===== 页脚与辅助 ===== */
 .hint-btn{width:22px;height:22px}

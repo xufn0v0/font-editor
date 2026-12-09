@@ -26,10 +26,15 @@ export type SwapRow = { from: string; to: string }
 export type FontAsset = { name: string; font: unknown; buffer: ArrayBuffer }
 export type Override = { commands: GlyphCommands; advanceWidth: number; upm: number; source?: string }
 
+export type PreviewPlatform = 'ios' | 'android' | 'windows' | null
+export type VFAxis = { tag: string; min: number; max: number; def: number; name: string }
+export type VFState = { axes: VFAxis[]; values: Record<string, number> }
 export type Theme = 'light' | 'dark' | 'system'
 export type ThemeInfo = { theme: Theme; systemDark: boolean; background: PageBackground }
 export type BackgroundMode = 'theme' | 'color' | 'gradient' | 'image'
 export type PageBackground = { mode: BackgroundMode; value: string }
+/** 字体垂直度量覆盖值（font units）；null 表示保持原字体。 */
+export type FontMetrics = { ascender: number | null; descender: number | null; lineGap: number | null }
 export type Notice = { id: number; text: string } | null
 
 export type EditorState = {
@@ -45,10 +50,14 @@ export type EditorState = {
   replaceTarget: FontAsset | null
   swaps: SwapRow[]
   history: string[]
+  future: string[]
+  metrics: FontMetrics
   previews: { orig: number; mod: number }
   previewText: string
   showBounds: boolean
   notifyOn: boolean
+  previewPlatform: PreviewPlatform
+  vf: VFState
   theme: Theme
   systemDark: boolean
   background: PageBackground
@@ -65,6 +74,32 @@ export type Config = {
   swaps: SwapRow[]
   fontName: string
   fontFamily: string
+  metrics?: FontMetrics
+}
+
+/** 项目文件的数据载荷：字体二进制 + 全部编辑 + 预览偏好（base64 编解码在 editorService 完成）。 */
+export type ProjectData = {
+  format: 'zizao-project'
+  version: number
+  savedAt: string
+  fontName: string
+  fontFamily: string
+  fontStyle: string
+  fontBuffer: ArrayBuffer
+  edits: Edits
+  overrides: Record<number, Override>
+  repairs: Repair[]
+  swaps: SwapRow[]
+  metrics: FontMetrics
+  replaceFonts: { name: string; buffer: ArrayBuffer }[]
+  prefs: {
+    previewText: string
+    showBounds: boolean
+    notifyOn: boolean
+    previewPlatform: PreviewPlatform
+    theme: Theme
+    background: PageBackground
+  }
 }
 
 type CommitOptions = { history?: boolean; persist?: boolean }
@@ -72,7 +107,7 @@ type CommitOptions = { history?: boolean; persist?: boolean }
 /** 写入 localStorage 的用户偏好；所有写入点共用，避免切换主题/背景时漏字段。 */
 type PersistedState = Pick<EditorState,
   'edits' | 'overrides' | 'repairs' | 'swaps' | 'theme' | 'background' |
-  'showBounds' | 'notifyOn' | 'previewText'>
+  'showBounds' | 'notifyOn' | 'previewText' | 'metrics' | 'previewPlatform'>
 
 function persistedPayload(s: EditorState): PersistedState {
   return {
@@ -85,7 +120,17 @@ function persistedPayload(s: EditorState): PersistedState {
     showBounds: s.showBounds,
     notifyOn: s.notifyOn,
     previewText: s.previewText,
+    metrics: s.metrics,
+    previewPlatform: s.previewPlatform,
   }
+}
+
+/** 校验度量覆盖值：每项必须是有限数字或 null。 */
+function readMetrics(raw: unknown): FontMetrics | null {
+  if (!raw || typeof raw !== 'object') return null
+  const m = raw as Partial<FontMetrics>
+  const pick = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v)) ? v : null
+  return { ascender: pick(m.ascender), descender: pick(m.descender), lineGap: pick(m.lineGap) }
 }
 
 const SYMBOL_CHARS = '！？。，、；：“”‘’（）【】《》—…·,.!?;:()"\'[]{}<>-_=+/\\@#$%^&*|~`'
@@ -105,10 +150,14 @@ function initialState(): EditorState {
     replaceTarget: null,
     swaps: [],
     history: [],
+    future: [],
+    metrics: { ascender: null, descender: null, lineGap: null },
     previews: { orig: 1, mod: 1 },
     previewText: gt('我的爱 字体编辑 123 ❅ 测试'),
     showBounds: false,
     notifyOn: true,
+    previewPlatform: null,
+    vf: { axes: [], values: {} },
     theme: 'system',
     systemDark: false,
     background: { mode: 'theme', value: '' },
@@ -128,6 +177,7 @@ function historyPayload(s: EditorState): string {
     fontName: s.fontName,
     fontFamily: s.fontFamily,
     fontStyle: s.fontStyle,
+    metrics: s.metrics,
   })
 }
 
@@ -153,6 +203,7 @@ function syncMirror(s: EditorState) {
     swaps: s.swaps,
     history: s.history,
     previews: s.previews,
+    metrics: s.metrics,
     baseSize: 48,
   })
 }
@@ -192,7 +243,10 @@ class EditorStore {
   private commit(updater: (prev: EditorState) => Partial<EditorState>, options: CommitOptions = {}) {
     const prev = this.state
     const next: EditorState = { ...prev, ...updater(prev) }
-    if (options.history) next.history = [...prev.history, historyPayload(prev)].slice(-40)
+    if (options.history) {
+      next.history = [...prev.history, historyPayload(prev)].slice(-40)
+      next.future = [] // 产生新操作后，之前撤销的动作不能再重做
+    }
     this.state = next
     syncMirror(next)
     if (options.persist) this.saveLocal()
@@ -284,6 +338,10 @@ class EditorStore {
           showBounds: typeof saved.showBounds === 'boolean' ? saved.showBounds : this.state.showBounds,
           notifyOn: typeof saved.notifyOn === 'boolean' ? saved.notifyOn : this.state.notifyOn,
           previewText: typeof saved.previewText === 'string' ? saved.previewText : this.state.previewText,
+          metrics: readMetrics(saved.metrics) ?? this.state.metrics,
+          previewPlatform: (saved.previewPlatform === null || saved.previewPlatform === 'ios'
+            || saved.previewPlatform === 'android' || saved.previewPlatform === 'windows')
+            ? saved.previewPlatform : this.state.previewPlatform,
         }
       }
     } catch {
@@ -353,6 +411,7 @@ class EditorStore {
       fontName: payload.name,
       fontFamily: payload.family,
       fontStyle: 'Regular',
+      metrics: { ascender: null, descender: null, lineGap: null },
       overrides: {},
       repairs: [],
       replaceFonts: [],
@@ -363,6 +422,28 @@ class EditorStore {
 
   setFontMeta(fontFamily: string, fontStyle: string) {
     this.commit(() => ({ fontFamily, fontStyle }), { history: true, persist: true })
+  }
+
+  /** 设置字体垂直度量覆盖；传 null 表示保持原字体。 */
+  setMetrics(patch: Partial<FontMetrics>) {
+    this.commit(prev => ({ metrics: { ...prev.metrics, ...patch } }), { history: true, persist: true })
+  }
+
+  /** 平台渲染模拟切换（仅影响预览，不写入字体）。 */
+  setPreviewPlatform(platform: PreviewPlatform) {
+    this.commit(() => ({ previewPlatform: platform }), { persist: true })
+  }
+
+  /** 设置导入字体的可变轴定义（导入时调用，非持久化——字体不落盘）。 */
+  setVFAxes(axes: VFAxis[]) {
+    const values: Record<string, number> = {}
+    axes.forEach(a => { values[a.tag] = a.def })
+    this.commit(() => ({ vf: { axes, values } }))
+  }
+
+  /** 更新某个可变轴的当前值（非持久化）。 */
+  setVFValue(tag: string, value: number) {
+    this.commit(prev => ({ vf: { ...prev.vf, values: { ...prev.vf.values, [tag]: value } } }))
   }
 
   onFieldChange(scope: 'global' | 'specific', cp: number | null, key: string, value: string | number | boolean) {
@@ -377,6 +458,18 @@ class EditorStore {
           specific: { ...prev.edits.specific, [cp]: { ...current, [key]: value } },
         },
       }
+    }, { persist: true })
+  }
+
+  /** 把一个字段变更同时应用到多个字符（批量编辑：第一个是主字符，其余同步）。 */
+  onFieldChangeMulti(cps: number[], key: string, value: string | number | boolean) {
+    this.commit(prev => {
+      const specific = { ...prev.edits.specific }
+      cps.forEach(cp => {
+        if (cp === null || !Number.isFinite(cp)) return
+        specific[cp] = { ...(specific[cp] ?? {}), [key]: value }
+      })
+      return { edits: { ...prev.edits, specific } }
     }, { persist: true })
   }
 
@@ -437,6 +530,14 @@ class EditorStore {
     this.commit(prev => {
       const specific = { ...prev.edits.specific }
       delete specific[cp]
+      return { edits: { ...prev.edits, specific } }
+    }, { history: true, persist: true })
+  }
+
+  clearSpecificMany(cps: number[]) {
+    this.commit(prev => {
+      const specific = { ...prev.edits.specific }
+      cps.forEach(cp => { delete specific[cp] })
       return { edits: { ...prev.edits, specific } }
     }, { history: true, persist: true })
   }
@@ -537,6 +638,20 @@ class EditorStore {
     this.commit(() => ({}), { history: true })
   }
 
+  /** 把快照里的可撤销字段恢复到给定状态上（history/future 由调用方单独处理）。 */
+  private restoreFrom(restored: Record<string, unknown>, prev: EditorState): Partial<EditorState> {
+    return {
+      edits: (restored.edits as Edits) ?? prev.edits,
+      overrides: (restored.overrides as Record<number, Override>) ?? prev.overrides,
+      repairs: (restored.repairs as Repair[]) ?? prev.repairs,
+      swaps: (restored.swaps as SwapRow[]) ?? prev.swaps,
+      fontName: (restored.fontName as string) ?? prev.fontName,
+      fontFamily: (restored.fontFamily as string) ?? prev.fontFamily,
+      fontStyle: (restored.fontStyle as string) ?? prev.fontStyle,
+      metrics: (restored.metrics as FontMetrics) ?? prev.metrics,
+    }
+  }
+
   undo(): boolean {
     const raw = this.state.history[this.state.history.length - 1]
     if (!raw) return false
@@ -546,15 +661,29 @@ class EditorStore {
     } catch {
       return false
     }
+    const current = historyPayload(this.state) // 当前状态存入 future，供 redo 恢复
     this.commit(prev => ({
       history: prev.history.slice(0, -1),
-      edits: (restored.edits as Edits) ?? prev.edits,
-      overrides: (restored.overrides as Record<number, Override>) ?? prev.overrides,
-      repairs: (restored.repairs as Repair[]) ?? prev.repairs,
-      swaps: (restored.swaps as SwapRow[]) ?? prev.swaps,
-      fontName: (restored.fontName as string) ?? prev.fontName,
-      fontFamily: (restored.fontFamily as string) ?? prev.fontFamily,
-      fontStyle: (restored.fontStyle as string) ?? prev.fontStyle,
+      future: [...prev.future, current].slice(-40),
+      ...this.restoreFrom(restored, prev),
+    }), { persist: true })
+    return true
+  }
+
+  redo(): boolean {
+    const raw = this.state.future[this.state.future.length - 1]
+    if (!raw) return false
+    let restored: Record<string, unknown>
+    try {
+      restored = JSON.parse(raw)
+    } catch {
+      return false
+    }
+    const current = historyPayload(this.state) // 当前状态回压 history，可再次撤销
+    this.commit(prev => ({
+      future: prev.future.slice(0, -1),
+      history: [...prev.history, current].slice(-40),
+      ...this.restoreFrom(restored, prev),
     }), { persist: true })
     return true
   }
@@ -567,6 +696,7 @@ class EditorStore {
       swaps: config.swaps ?? prev.swaps,
       fontName: config.fontName ?? prev.fontName,
       fontFamily: config.fontFamily ?? prev.fontFamily,
+      metrics: config.metrics ? (readMetrics(config.metrics) ?? prev.metrics) : prev.metrics,
     }), { history: true, persist: true })
   }
 
@@ -580,7 +710,67 @@ class EditorStore {
       swaps: s.swaps,
       fontName: s.fontName,
       fontFamily: s.fontFamily,
+      metrics: s.metrics,
     }
+  }
+
+  /** 打包整个项目：字体二进制 + 编辑 + 偏好。无字体时返回 null。 */
+  exportProject(): ProjectData | null {
+    const s = this.state
+    if (!s.originalBuffer) return null
+    return {
+      format: 'zizao-project',
+      version: 1,
+      savedAt: new Date().toISOString(),
+      fontName: s.fontName,
+      fontFamily: s.fontFamily,
+      fontStyle: s.fontStyle,
+      fontBuffer: s.originalBuffer,
+      edits: s.edits,
+      overrides: s.overrides,
+      repairs: s.repairs.map(item => ({ ...item, commands: item.commands.map(cmd => ({ ...cmd })) })),
+      swaps: s.swaps,
+      metrics: s.metrics,
+      replaceFonts: s.replaceFonts.map(f => ({ name: f.name, buffer: f.buffer })),
+      prefs: {
+        previewText: s.previewText,
+        showBounds: s.showBounds,
+        notifyOn: s.notifyOn,
+        previewPlatform: s.previewPlatform,
+        theme: s.theme,
+        background: s.background,
+      },
+    }
+  }
+
+  /** 还原项目（字体由调用方先解析成 ArrayBuffer 传入）。 */
+  loadProject(data: ProjectData, parsedFont: unknown) {
+    this.commit(prev => ({
+      originalBuffer: data.fontBuffer,
+      originalFont: parsedFont,
+      fontName: data.fontName || prev.fontName,
+      fontFamily: data.fontFamily || prev.fontFamily,
+      fontStyle: data.fontStyle || 'Regular',
+      edits: data.edits ?? prev.edits,
+      overrides: data.overrides ?? prev.overrides,
+      repairs: data.repairs ?? prev.repairs,
+      swaps: data.swaps ?? prev.swaps,
+      metrics: data.metrics ? (readMetrics(data.metrics) ?? prev.metrics) : prev.metrics,
+      replaceFonts: [],
+      replaceTarget: null,
+      previewText: data.prefs?.previewText ?? prev.previewText,
+      showBounds: typeof data.prefs?.showBounds === 'boolean' ? data.prefs.showBounds : prev.showBounds,
+      notifyOn: typeof data.prefs?.notifyOn === 'boolean' ? data.prefs.notifyOn : prev.notifyOn,
+      previewPlatform: data.prefs?.previewPlatform ?? null,
+      theme: (['light', 'dark', 'system'] as string[]).includes(data.prefs?.theme) ? data.prefs.theme : prev.theme,
+      background: data.prefs?.background ?? prev.background,
+      history: [],
+      future: [],
+      status: '已加载：' + (data.fontName || '项目字体'),
+    }), { persist: true })
+    // 主题/背景不走 commit（避免整树重渲染），需单独应用根节点样式
+    if (data.prefs?.theme) this.setTheme(data.prefs.theme)
+    if (data.prefs?.background) this.setBackground(data.prefs.background)
   }
 }
 
