@@ -50,6 +50,13 @@ export const en: Record<string, string> = {
   的: '的',
   启用: 'Enable',
 
+  // 空状态引导
+  '先导入一款字体': 'Import a font to get started',
+  '把 TTF / OTF 字体拖到这里，或点击下方按钮选择': 'Drag a TTF / OTF font here, or choose one below',
+  '选择字体文件': 'Choose font file',
+  '所有处理都在本机浏览器完成，字体不会上传。': 'Everything runs locally in your browser. Fonts are never uploaded.',
+  '单位：字体单位；留空保持原值，影响行高与排版。': 'In font units; leave empty to keep the original. Affects line height and layout.',
+
   // 顶栏 / 工具区
   导入字体: 'Import Font',
   导出字体: 'Export Font',
@@ -74,6 +81,10 @@ export const en: Record<string, string> = {
 
   // 背景面板
   跟随主题: 'Follow Theme',
+  预设: 'Presets',
+  渐变: 'Gradient',
+  图片: 'Image',
+  当前生效: 'Active',
   纯色: 'Solid Color',
   应用纯色: 'Apply Color',
   自定义渐变: 'Custom Gradient',
@@ -425,6 +436,13 @@ export const ja: Record<string, string> = {
   的: 'の',
   启用: '有効',
 
+  // 空状態ガイド
+  '先导入一款字体': 'まずフォントを読み込んでください',
+  '把 TTF / OTF 字体拖到这里，或点击下方按钮选择': 'TTF / OTF フォントをここにドロップするか、下のボタンで選択',
+  '选择字体文件': 'フォントファイルを選択',
+  '所有处理都在本机浏览器完成，字体不会上传。': 'すべての処理はブラウザ内で行われ、フォントはアップロードされません。',
+  '单位：字体单位；留空保持原值，影响行高与排版。': '単位はフォント単位。空欄なら元の値を保持し、行間やレイアウトに影響します。',
+
   // 顶栏 / 工具区
   导入字体: 'フォントを読み込む',
   导出字体: 'フォントを書き出す',
@@ -449,6 +467,10 @@ export const ja: Record<string, string> = {
 
   // 背景面板
   跟随主题: 'テーマに従う',
+  预设: 'プリセット',
+  渐变: 'グラデーション',
+  图片: '画像',
+  当前生效: '適用中',
   纯色: '単色',
   应用纯色: '色を適用',
   自定义渐变: 'カスタムグラデーション',

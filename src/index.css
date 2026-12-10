@@ -157,6 +157,7 @@
 
 /* ===== 状态栏 ===== */
 .statusbar{display:flex;flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:14px;overflow:visible}
+.status-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .status-pill{
   padding:5px 12px;border-radius:99px;background:var(--muted);border:1px solid var(--border);
   font-size:12px;color:var(--muted-foreground);font-weight:600;white-space:nowrap
@@ -234,8 +235,23 @@
 
 /* ===== 标签与工作区 ===== */
 .tabs-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 12px}
+.segmented{display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:10px;border:1px solid var(--border);background:var(--muted)}
+.segmented-item{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:7px;font-size:12px;color:var(--muted-foreground);white-space:nowrap;transition:background .15s,color .15s}
+.segmented-item svg{width:14px;height:14px}
+.segmented-item:hover{color:var(--foreground)}
+.segmented-item.active{background:var(--card);color:var(--foreground);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.segmented-item .tab-badge{background:var(--background)}
 .workspace{padding:16px 20px;min-height:0;overflow:visible}
 .workspace-inner{min-height:0}
+.workspace-panels.hidden{display:none}
+/* ===== 空状态引导 ===== */
+.font-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:300px;padding:48px 20px;text-align:center;border:1.5px dashed var(--border);border-radius:14px;background:var(--muted);transition:border-color .15s,background .15s}
+.font-empty.is-over{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 6%,var(--muted))}
+.font-empty-icon{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:var(--card);border:1px solid var(--border);color:var(--muted-foreground)}
+.font-empty-icon svg{width:24px;height:24px}
+.font-empty h2{margin:0;font-size:16px;font-weight:600}
+.font-empty-sub{margin:0;font-size:12px;color:var(--muted-foreground)}
+.font-empty-note{margin:0;font-size:11px;color:var(--muted-foreground)}
 .panel{display:none;animation:panel-in .25s ease}
 .panel.active{display:block}
 .sub-panel{display:none;animation:panel-in .25s ease}
@@ -254,6 +270,18 @@
 .bg-swatch{width:100%;aspect-ratio:1;border-radius:8px;border:1px solid var(--border);cursor:pointer;transition:transform .12s ease,box-shadow .12s ease;position:relative}
 .bg-swatch:hover{transform:scale(1.08)}
 .bg-swatch.is-active{box-shadow:0 0 0 2px var(--background),0 0 0 4px var(--primary)}
+.bg-swatch-check{position:absolute;inset:0;margin:auto;width:20px;height:20px;padding:3px;border-radius:50%;color:#fff;background:var(--primary)}
+/* 背景类型分段：五类互斥，选中即生效 */
+.bg-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:3px;margin-top:12px;border-radius:10px;border:1px solid var(--border);background:var(--muted)}
+.bg-tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:52px;padding:4px 2px;border:0;border-radius:7px;background:transparent;color:var(--muted-foreground);cursor:pointer;font-size:10px;line-height:1;transition:background .12s ease,color .12s ease}
+.bg-tab svg{width:16px;height:16px}
+.bg-tab:hover{color:var(--foreground)}
+.bg-tab.active{background:var(--card);color:var(--foreground);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.bg-tab-check{position:absolute;top:3px;right:4px;width:10px;height:10px;color:var(--primary)}
+.bg-current-badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--muted-foreground);white-space:nowrap}
+.bg-current-badge b{color:var(--foreground);font-weight:600}
+.bg-panel{min-height:34px;display:flex;align-items:center}
+.bg-panel .grid{width:100%}
 .hex-input{width:88px;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace}
 .field-help{font-size:11px;color:var(--muted-foreground)}
 .exclude-row{flex-wrap:wrap;border-bottom:0}

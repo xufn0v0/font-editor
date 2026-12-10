@@ -23,7 +23,7 @@ import { Slider } from '@/components/ui/slider'
 import { Toaster, toast } from '@/components/ui/sonner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
-  AlignCenter, ArrowLeftRight, ArrowRight, Check, CircleHelp, Download, Droplets,
+  AlignCenter, ArrowLeftRight, ArrowRight, Blend, Check, CircleHelp, Download, Droplets,
   Ellipsis, Eraser, FileDown, FolderOpen, GripVertical, ImageDown, ImagePlus, Library, List, LoaderCircle,
   Maximize2, Minimize2, Minus, Monitor, Moon, Package, PackageOpen, Palette, PenLine, Pencil, Plus, RefreshCw, Replace, Save,
   Languages, Redo2, ScanSearch, Search, SlidersHorizontal, Smartphone, Sun, Trash2, Type, Undo2, Upload, WandSparkles, X, ZoomIn,
@@ -82,6 +82,48 @@ function IconButton({ label, children, ...props }: ComponentProps<typeof Button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
+  )
+}
+
+/** 可见分段导航：主模块常驻显示，一眼可见全部选项。 */
+function Segmented({ value, onValueChange, options, ariaLabel }: {
+  value: string
+  onValueChange: (value: string) => void
+  options: { value: string; label: string; icon: ReactNode; badge?: ReactNode }[]
+  ariaLabel: string
+}) {
+  return (
+    <div className="segmented" role="tablist" aria-label={ariaLabel}>
+      {options.map(o => (
+        <button key={o.value} type="button" role="tab" aria-selected={o.value === value}
+          className={'segmented-item' + (o.value === value ? ' active' : '')}
+          onClick={() => onValueChange(o.value)}>
+          {o.icon}<span>{o.label}</span>{o.badge}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** 空状态：未导入字体时引导拖放或点击选择，替代铺满的禁用字段。 */
+function FontEmptyState({ onPick }: { onPick: () => void }) {
+  const [dragOver, setDragOver] = useState(false)
+  return (
+    <div className={'font-empty' + (dragOver ? ' is-over' : '')}
+      onDragOver={e => { e.preventDefault(); setDragOver(true) }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={e => {
+        e.preventDefault()
+        setDragOver(false)
+        const file = e.dataTransfer.files?.[0]
+        if (file) void importFont(file)
+      }}>
+      <div className="font-empty-icon"><FolderOpen /></div>
+      <h2>{gt('先导入一款字体')}</h2>
+      <p className="font-empty-sub">{gt('把 TTF / OTF 字体拖到这里，或点击下方按钮选择')}</p>
+      <Button type="button" onClick={onPick}><Upload />{gt('选择字体文件')}</Button>
+      <p className="font-empty-note">{gt('所有处理都在本机浏览器完成，字体不会上传。')}</p>
+    </div>
   )
 }
 
@@ -191,12 +233,12 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
     const h = clamp(b.h, 160, vh - m * 2)
     return { x: clamp(b.x, 0, vw - w), y: clamp(b.y, 0, vh - 40), w, h }
   }
-  const [box, setBox] = useState<PreviewBox>(() => fitToViewport(readPreviewBox() ?? {
-    x: Math.max(12, Math.round((window.innerWidth - 640) / 2)),
-    y: 120,
-    w: 640,
-    h: 400,
-  }))
+  // 默认停靠右侧且不居中压住字段区；尺寸收窄以减少遮挡。用户拖动过则优先用记忆位置。
+  const [box, setBox] = useState<PreviewBox>(() => fitToViewport(readPreviewBox() ?? (() => {
+    const vw = window.innerWidth
+    const w = Math.min(480, Math.max(320, vw - 48))
+    return { x: Math.max(12, vw - w - 20), y: 96, w, h: 360 }
+  })()))
   const [maximized, setMaximized] = useState(false)
   const [opacity, setOpacity] = useState(readPreviewOpacity)
   const cardRef = useRef<HTMLDivElement | null>(null)
@@ -495,27 +537,76 @@ function PageBackgroundImage() {
   )
 }
 
+type BgTab = 'theme' | 'preset' | 'color' | 'gradient' | 'image'
+
+/** 从实际生效背景推断它属于哪个分段，用于生效态高亮（预设色块可能是纯色或渐变）。 */
+function tabOfBackground(bg: { mode: string; value: string }): BgTab {
+  if (bg.mode === 'theme') return 'theme'
+  if (bg.mode === 'image') return 'image'
+  if (getBgPresets().some(p => p.value === bg.value)) return 'preset'
+  return bg.mode === 'color' ? 'color' : 'gradient'
+}
+
+/** 当前生效背景的简短描述，展示在面板标题右侧。与高亮分段保持一致。 */
+function backgroundLabel(bg: { mode: string; value: string }, tab: BgTab): string {
+  if (tab === 'theme') return gt('跟随主题')
+  if (tab === 'image') return gt('本地图片')
+  if (tab === 'color') return gt('纯色')
+  if (tab === 'gradient') return gt('自定义渐变')
+  return getBgPresets().find(p => p.value === bg.value)?.label ?? gt('预设')
+}
+
 function BackgroundControl() {
   const { background } = useTheme()
   const [open, setOpen] = useState(false)
+  const [panel, setPanel] = useState<BgTab>('theme')
   const [color, setColor] = useState('#f5f1ea')
   const [gradA, setGradA] = useState('#a8edea')
   const [gradB, setGradB] = useState('#fed6e3')
+  const [activeTab, setActiveTab] = useState<BgTab>(() => tabOfBackground(background))
   const imageRef = useRef<HTMLInputElement>(null)
 
   const active = (mode: string, value?: string) => background.mode === mode && (!value || background.value === value)
-  const set = (mode: 'theme' | 'color' | 'gradient', value: string) => store.setBackground({ mode, value })
+  const set = (mode: 'theme' | 'color' | 'gradient' | 'image', value: string, tab: BgTab) => {
+    store.setBackground({ mode, value })
+    setActiveTab(tab)
+  }
+
+  // 打开时默认展开当前生效分段，并把取色器草稿值同步为当前背景。
+  const onOpenChange = (v: boolean) => {
+    if (v) {
+      const tab = tabOfBackground(background)
+      setPanel(tab)
+      setActiveTab(tab)
+      if (background.mode === 'color') setColor(background.value)
+    }
+    setOpen(v)
+  }
+
+  // 点分段即切换背景（预设除外，它需先展开色板再选具体色块）。
+  const selectTab = (t: BgTab) => {
+    setPanel(t)
+    if (t === 'theme') set('theme', '', t)
+    else if (t === 'color') set('color', color, t)
+    else if (t === 'gradient') set('gradient', `linear-gradient(135deg,${gradA},${gradB})`, t)
+    else setActiveTab(t) // image：有图片则保留现状仅展开面板
+  }
 
   const onImage = (file?: File) => {
     if (!file) return
-    void compressImageFile(file).then(value => {
-      store.setBackground({ mode: 'image', value })
-      setOpen(false)
-    })
+    void compressImageFile(file).then(value => { set('image', value, 'image'); setPanel('image'); setOpen(false) })
   }
 
+  const tabs: { value: BgTab; label: string; icon: ReactNode }[] = [
+    { value: 'theme', label: gt('跟随主题'), icon: <Monitor /> },
+    { value: 'preset', label: gt('预设'), icon: <Palette /> },
+    { value: 'color', label: gt('纯色'), icon: <Droplets /> },
+    { value: 'gradient', label: gt('渐变'), icon: <Blend /> },
+    { value: 'image', label: gt('图片'), icon: <ImagePlus /> },
+  ]
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -524,47 +615,79 @@ function BackgroundControl() {
         </TooltipTrigger>
         <TooltipContent>{gt('页面背景')}</TooltipContent>
       </Tooltip>
-      <PopoverContent className="w-72" align="end" sideOffset={6}>
-        <div className="flex items-center justify-between">
+      <PopoverContent className="w-80" align="end" sideOffset={6}>
+        <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-medium">{gt('页面背景')}</span>
-          <Button type="button" variant={active('theme') ? 'secondary' : 'ghost'} size="xs"
-            onClick={() => set('theme', '')}>
-            {active('theme') && <Check />}{gt('跟随主题')}
-          </Button>
+          <span className="bg-current-badge">{gt('当前生效')}
+            <b>{backgroundLabel(background, activeTab)}</b>
+          </span>
         </div>
-        <div className="grid grid-cols-5 gap-2 mt-3">
-          {getBgPresets().map(p => (
-            <button key={p.value} type="button" title={p.label}
-              className={'bg-swatch' + (active(p.value.startsWith('#') ? 'color' : 'gradient', p.value) ? ' is-active' : '')}
-              style={{ background: p.value }} onClick={() => set(p.value.startsWith('#') ? 'color' : 'gradient', p.value)} />
+
+        {/* 互斥类型分段：选中即生效，点击只展开对应面板 */}
+        <div className="bg-tabs" role="tablist" aria-label={gt('页面背景')}>
+          {tabs.map(t => (
+            <button key={t.value} type="button" role="tab" aria-selected={activeTab === t.value}
+              className={'bg-tab' + (activeTab === t.value ? ' active' : '')}
+              onClick={() => selectTab(t.value)}>
+              {t.icon}<span>{t.label}</span>
+              {activeTab === t.value && <Check className="bg-tab-check" />}
+            </button>
           ))}
         </div>
-        <Separator className="my-3" />
-        <div className="flex items-center gap-2">
-          <label className="text-xs flex items-center gap-1.5 flex-1">{gt('纯色')}
-            <input type="color" className="color-input" value={color} onChange={e => setColor(e.target.value)} />
-          </label>
-          <Button type="button" variant="outline" size="xs" onClick={() => set('color', color)}>{gt('应用纯色')}</Button>
-        </div>
-        <div className="mt-3 text-xs">{gt('自定义渐变')}</div>
-        <div className="flex items-center gap-1.5 mt-1.5">
-          <input type="color" className="color-input" value={gradA} onChange={e => setGradA(e.target.value)} />
-          <span className="text-muted-foreground">→</span>
-          <input type="color" className="color-input" value={gradB} onChange={e => setGradB(e.target.value)} />
-          <Button type="button" variant="outline" size="xs" className="ml-auto"
-            onClick={() => set('gradient', `linear-gradient(135deg,${gradA},${gradB})`)}>{gt('应用')}</Button>
-        </div>
-        <Separator className="my-3" />
-        <div className="flex items-center gap-2">
-          <input ref={imageRef} type="file" accept="image/*" hidden onChange={e => {
-            onImage(e.target.files?.[0]); e.target.value = ''
-          }} />
-          <Button type="button" variant="outline" size="xs" className="flex-1"
-            onClick={() => imageRef.current?.click()}><ImagePlus />{gt('本地图片')}</Button>
-          {background.mode === 'image' && (
-            <Button type="button" variant="ghost" size="xs" onClick={() => set('theme', '')}>{gt('清除')}</Button>
+
+        <div className="bg-panel">
+          {panel === 'theme' && (
+            <p className="hint !mt-0">{gt('背景颜色跟随当前明暗主题，切换主题时会自动变化。')}</p>
+          )}
+
+          {panel === 'preset' && (
+            <div className="grid grid-cols-5 gap-2">
+              {getBgPresets().map(p => {
+                const on = active(p.value.startsWith('#') ? 'color' : 'gradient', p.value)
+                return (
+                  <button key={p.value} type="button" title={p.label}
+                    className={'bg-swatch' + (on ? ' is-active' : '')}
+                    style={{ background: p.value }}
+                    onClick={() => set(p.value.startsWith('#') ? 'color' : 'gradient', p.value, 'preset')}>
+                    {on && <Check className="bg-swatch-check" />}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {panel === 'color' && (
+            <label className="text-xs flex items-center gap-2 flex-1">{gt('纯色')}
+              <input type="color" className="color-input" value={color}
+                onChange={e => { setColor(e.target.value); set('color', e.target.value, 'color') }} />
+            </label>
+          )}
+
+          {panel === 'gradient' && (
+            <div className="flex items-center gap-1.5">
+              <input type="color" className="color-input" value={gradA}
+                onChange={e => { setGradA(e.target.value); set('gradient', `linear-gradient(135deg,${e.target.value},${gradB})`, 'gradient') }} />
+              <span className="text-muted-foreground">→</span>
+              <input type="color" className="color-input" value={gradB}
+                onChange={e => { setGradB(e.target.value); set('gradient', `linear-gradient(135deg,${gradA},${e.target.value})`, 'gradient') }} />
+              <span className="hint !mt-0 ml-1">{gt('自定义渐变')}</span>
+            </div>
+          )}
+
+          {panel === 'image' && (
+            <div className="flex items-center gap-2">
+              <input ref={imageRef} type="file" accept="image/*" hidden onChange={e => {
+                onImage(e.target.files?.[0]); e.target.value = ''
+              }} />
+              <Button type="button" variant="outline" size="xs" className="flex-1"
+                onClick={() => imageRef.current?.click()}><ImagePlus />{gt('本地图片')}</Button>
+              {background.mode === 'image' && (
+                <Button type="button" variant="ghost" size="xs" onClick={() => { set('theme', '', 'theme'); setPanel('theme') }}>{gt('清除')}</Button>
+              )}
+            </div>
           )}
         </div>
+
         <p className="hint !mt-2">{gt('图片仅在本地使用，不会上传。')}</p>
       </PopoverContent>
     </Popover>
@@ -919,8 +1042,8 @@ export default function App() {
             </div>
             <div className="top-actions">
               <div className="top-actions-utils">
-              <IconButton label={gt('导入字体')} onClick={() => fontFileRef.current?.click()}><Upload /></IconButton>
-              <IconButton label={gt('导出字体')} onClick={openExport} disabled={exporting}><Download /></IconButton>
+              <IconButton label={gt('导入字体')} variant="default" onClick={() => fontFileRef.current?.click()}><Upload /></IconButton>
+              <IconButton label={gt('导出字体')} variant="secondary" onClick={openExport} disabled={exporting}><Download /></IconButton>
               <LocaleControl />
               <ThemeControl />
               <BackgroundControl />
@@ -967,45 +1090,55 @@ export default function App() {
         </Card>
 
         <Card className="statusbar">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" className={'status-pill status-pill-edit' + (state.originalFont ? ' ok' : '')} onClick={openFontName}>
-                {displayStatus(state.status)}<Pencil />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{gt('编辑字体名称')}</TooltipContent>
-          </Tooltip>
+          {/* 组 1：字体信息 */}
+          <div className="status-group">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" className={'status-pill status-pill-edit' + (state.originalFont ? ' ok' : '')} onClick={openFontName}>
+                  {displayStatus(state.status)}<Pencil />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{gt('编辑字体名称')}</TooltipContent>
+            </Tooltip>
+          </div>
           <span className="status-sep" />
-          <Button type="button" variant="outline" size="sm" className="preview-text-btn"
-            onClick={() => { setPreviewDraft(state.previewText); setPreviewTextOpen(true) }}>
-            <Type />{gt('预览文字')}
-            <span className="preview-text-detail">{state.previewText || gt('（空）')}</span>
-            <Pencil />
-          </Button>
-          <label className="inline-check gap-2">
-            <Checkbox checked={state.showBounds} onCheckedChange={v => store.setShowBounds(v === true)} />{gt('显示边界')}
-          </label>
-          <IconButton label={gt('撤销')} onClick={undo}><Undo2 /></IconButton>
-          <IconButton label={gt('重做')} onClick={redo}><Redo2 /></IconButton>
-          <Button type="button" variant="outline" size="sm" onClick={() => renderPreview()}><RefreshCw />{gt('刷新预览')}</Button>
-          <ViewSelect className="w-28" ariaLabel={gt('平台渲染预览')}
-            value={state.previewPlatform ?? 'native'}
-            onValueChange={v => store.setPreviewPlatform(v === 'native' ? null : v as 'ios' | 'android' | 'windows')}
-            options={[
-              { value: 'native', label: gt('原生'), icon: <Monitor /> },
-              { value: 'ios', label: 'iOS', icon: <Smartphone /> },
-              { value: 'android', label: 'Android', icon: <Smartphone /> },
-              { value: 'windows', label: 'Windows', icon: <Monitor /> },
-            ]} />
-          <label className="inline-check gap-2">
-            <Switch checked={state.notifyOn} onCheckedChange={store.setNotifyOn} />{gt('通知')}
-          </label>
-          <label className="inline-check gap-2">
-            <Switch checked={previewVisible} onCheckedChange={setPreviewVisible} />{gt('预览窗口')}
-          </label>
+          {/* 组 2：预览控制 */}
+          <div className="status-group">
+            <Button type="button" variant="outline" size="sm" className="preview-text-btn"
+              onClick={() => { setPreviewDraft(state.previewText); setPreviewTextOpen(true) }}>
+              <Type />{gt('预览文字')}
+              <span className="preview-text-detail">{state.previewText || gt('（空）')}</span>
+              <Pencil />
+            </Button>
+            <label className="inline-check gap-2">
+              <Checkbox checked={state.showBounds} onCheckedChange={v => store.setShowBounds(v === true)} />{gt('显示边界')}
+            </label>
+            <ViewSelect className="w-28" ariaLabel={gt('平台渲染预览')}
+              value={state.previewPlatform ?? 'native'}
+              onValueChange={v => store.setPreviewPlatform(v === 'native' ? null : v as 'ios' | 'android' | 'windows')}
+              options={[
+                { value: 'native', label: gt('原生'), icon: <Monitor /> },
+                { value: 'ios', label: 'iOS', icon: <Smartphone /> },
+                { value: 'android', label: 'Android', icon: <Smartphone /> },
+                { value: 'windows', label: 'Windows', icon: <Monitor /> },
+              ]} />
+            <label className="inline-check gap-2">
+              <Switch checked={previewVisible} onCheckedChange={setPreviewVisible} />{gt('预览窗口')}
+            </label>
+          </div>
+          <span className="status-sep" />
+          {/* 组 3：历史操作与通知 */}
+          <div className="status-group">
+            <IconButton label={gt('撤销')} onClick={undo}><Undo2 /></IconButton>
+            <IconButton label={gt('重做')} onClick={redo}><Redo2 /></IconButton>
+            <Button type="button" variant="outline" size="sm" onClick={() => renderPreview()}><RefreshCw />{gt('刷新预览')}</Button>
+            <label className="inline-check gap-2">
+              <Switch checked={state.notifyOn} onCheckedChange={store.setNotifyOn} />{gt('通知')}
+            </label>
+          </div>
         </Card>
 
-        {previewVisible && createPortal(
+        {previewVisible && !!state.originalFont && createPortal(
           <div className="floating-preview-layer">
             <FloatingPreview title={gt('字体对比（拖动中线对比）')} open={previewOpen} onOpenChange={setPreviewOpen}
               onClose={() => setPreviewVisible(false)}
@@ -1035,9 +1168,8 @@ export default function App() {
         )}
 
         <div className="tabs-row">
-          <ViewSelect
+          <Segmented
             ariaLabel={gt('功能模块')}
-            className="w-40"
             value={mainTab}
             onValueChange={setMainTab}
             options={[
@@ -1074,6 +1206,8 @@ export default function App() {
 
         <Card className="workspace">
           <CardContent className="workspace-inner p-0">
+            {!state.originalFont && <FontEmptyState onPick={() => fontFileRef.current?.click()} />}
+            <div className={state.originalFont ? 'workspace-panels' : 'workspace-panels hidden'}>
             <section className={'panel' + (mainTab === 'adjust' ? ' active' : '')} id="panel-adjust">
               <div className={'sub-panel' + (adjustTab === 'global' ? ' active' : '')} id="sub-global">
                 <p className="hint">{gt('未改动的项保持字体原样；只有你调整过的项才会写入导出文件。')}</p>
@@ -1096,7 +1230,7 @@ export default function App() {
                   </label>
                   <Button type="button" variant="ghost" size="sm"
                     onClick={() => store.setMetrics({ ascender: null, descender: null, lineGap: null })}>{gt('重置')}</Button>
-                  <span className="field-help w-full">{gt('单位为字体单位（原值见输入框提示）；留空表示保持原字体。影响导出字体的行高与排版。')}</span>
+                  <span className="field-help w-full">{gt('单位：字体单位；留空保持原值，影响行高与排版。')}</span>
                 </div>
                 <GlassFields id="globalFields" scope="global" cp={null} insertAfter="fine">
                   <div className="field-row exclude-row">
@@ -1258,6 +1392,7 @@ export default function App() {
                 </div>
               </div>
             </section>
+            </div>
           </CardContent>
         </Card>
       </div>
