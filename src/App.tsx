@@ -24,9 +24,9 @@ import { Toaster, toast } from '@/components/ui/sonner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   AlignCenter, ArrowLeftRight, ArrowRight, Blend, Check, CircleHelp, Download, Droplets,
-  Ellipsis, Eraser, FileDown, FolderOpen, GripVertical, ImageDown, ImagePlus, Library, List, LoaderCircle,
+  Ellipsis, Eraser, ExternalLink, FileDown, FolderOpen, GripVertical, ImageDown, ImagePlus, Library, List, LoaderCircle,
   Maximize2, Minimize2, Minus, Monitor, Moon, Package, PackageOpen, Palette, PenLine, Pencil, Plus, RefreshCw, Replace, Save,
-  Languages, Redo2, ScanSearch, Search, SlidersHorizontal, Smartphone, Sun, Trash2, Type, Undo2, Upload, WandSparkles, X, ZoomIn,
+  Languages, Redo2, Scale, ScanSearch, Search, SlidersHorizontal, Smartphone, Sun, Trash2, Type, Undo2, Upload, WandSparkles, X, ZoomIn,
 } from 'lucide-react'
 import GlassFields from '@/GlassFields'
 import GlyphEditorDialog from '@/components/GlyphEditorDialog'
@@ -60,6 +60,63 @@ function getExportFormats(isVF: boolean): { value: ExportFormat; label: string; 
 }
 
 type SymbolMode = { kind: 'create' } | { kind: 'assign'; ids: string[] } | null
+
+/** 开源依赖清单：名称与许可证为固定标识，分组/用途说明在渲染时翻译。notice 为必须保留的署名声明。 */
+type LicenseItem = { name: string; license?: string; url: string; note: string; notice?: string }
+function getLicenseGroups(): { title: string; items: LicenseItem[] }[] {
+  return [
+    {
+      title: gt('本项目'),
+      items: [
+        {
+          name: '字造 font-editor', url: 'https://github.com/xufn0v0/font-editor',
+          note: gt('本项目的开源仓库，包含完整源码与构建说明'),
+        },
+      ],
+    },
+    {
+      title: gt('算法致谢与来源'),
+      items: [
+        {
+          name: '字体工坊 V6', license: 'PolyForm NC 1.0.0', url: 'https://github.com/satakeaya63-source/font-editor',
+          note: gt('加粗 / 剪细算法来源，作者无异；源码公开、个人免费、禁止倒卖'),
+          // Required Notice 按 V6 许可要求原样保留，不随界面语言翻译。
+          notice: 'Required Notice: Copyright 无异（小红书号 49686051226）',
+        },
+      ],
+    },
+    {
+      title: gt('字体引擎与图形'),
+      items: [
+        { name: 'opentype.js', license: 'MIT', url: 'https://github.com/opentypejs/opentype.js', note: gt('解析与写入 OpenType / TrueType 字体') },
+        { name: 'fonteditor-core', license: 'MIT', url: 'https://github.com/editor-buddy/fonteditor-core', note: gt('字形轮廓、cmap 与字体表编辑') },
+        { name: 'imagetracer.js', license: 'MIT', url: 'https://github.com/imagetracerjs/imagetracerjs', note: gt('位图描摹转矢量路径') },
+        { name: 'Paper.js', license: 'MIT', url: 'https://github.com/paperjs/paper.js', note: gt('矢量图形运算与曲线处理') },
+        { name: 'Clipper', license: 'Boost-1.0', url: 'https://github.com/AngusJohnson/Clipper2', note: gt('多边形布尔与偏移运算') },
+      ],
+    },
+    {
+      title: gt('字体转换工具链'),
+      items: [
+        { name: 'Pyodide', license: 'MPL-2.0', url: 'https://github.com/pyodide/pyodide', note: gt('浏览器内的离线 Python 运行时') },
+        { name: 'fontTools', license: 'MIT', url: 'https://github.com/fonttools/fonttools', note: gt('WOFF/WOFF2、VF 与 TTC 字体转换') },
+        { name: 'Brotli', license: 'MIT', url: 'https://github.com/google/brotli', note: gt('WOFF2 压缩所需的压缩算法') },
+      ],
+    },
+    {
+      title: gt('界面与构建'),
+      items: [
+        { name: 'React', license: 'MIT', url: 'https://github.com/facebook/react', note: gt('界面渲染') },
+        { name: 'Radix UI', license: 'MIT', url: 'https://github.com/radix-ui/primitives', note: gt('无样式可访问组件') },
+        { name: 'Tailwind CSS', license: 'MIT', url: 'https://github.com/tailwindlabs/tailwindcss', note: gt('样式系统') },
+        { name: 'Lucide', license: 'ISC', url: 'https://github.com/lucide-icons/lucide', note: gt('图标库') },
+        { name: 'Sonner', license: 'MIT', url: 'https://github.com/emilkowalski/sonner', note: gt('通知提示') },
+        { name: 'Vite', license: 'MIT', url: 'https://github.com/vitejs/vite', note: gt('开发与构建工具') },
+        { name: 'TypeScript', license: 'Apache-2.0', url: 'https://github.com/microsoft/TypeScript', note: gt('类型化 JavaScript') },
+      ],
+    },
+  ]
+}
 
 /** 状态栏文案在 store 里保留中文 key，显示时按当前语言翻译；带文件名的情况只翻译前缀。 */
 function displayStatus(status: string) {
@@ -747,6 +804,7 @@ export default function App() {
   const compareStageRef = useRef<HTMLDivElement | null>(null)
   const [comparePos, setComparePos] = useState(50)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [licensesOpen, setLicensesOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [glyphCompareOpen, setGlyphCompareOpen] = useState(false)
   const [glyphCompareChar, setGlyphCompareChar] = useState('')
@@ -1118,6 +1176,8 @@ export default function App() {
                   <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search />{gt('字符速查')}</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => { setGlyphCompareChar(''); setGlyphCompareOpen(true) }}><ScanSearch />{gt('单字形放大对比')}</DropdownMenuItem>
                   {isVF && <DropdownMenuItem onSelect={() => setVfEditorOpen(true)}><SlidersHorizontal />{gt('可变字体轴向编辑')}</DropdownMenuItem>}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setLicensesOpen(true)}><Scale />{gt('开源许可与来源')}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               </div>
@@ -1504,6 +1564,37 @@ export default function App() {
               </div>
               <p className="hint mt-2">{gt('在输入框内输入时，撤销/重做与部分快捷键不会触发，以免影响编辑文字。')}</p>
             </section>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={licensesOpen} onOpenChange={setLicensesOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{gt('开源许可与来源')}</DialogTitle>
+            <DialogDescription>{gt('字造由以下开源项目构建。感谢各项目作者与社区的努力。')}</DialogDescription>
+          </DialogHeader>
+          <div className="mt-2 max-h-[60vh] space-y-5 overflow-y-auto pr-1 text-[13px] leading-relaxed">
+            {getLicenseGroups().map(group => (
+              <section key={group.title}>
+                <h3 className="mb-2 font-semibold">{group.title}</h3>
+                <ul className="space-y-1.5">
+                  {group.items.map(item => (
+                    <li key={item.name} className="license-item">
+                      <div className="license-row">
+                        <a href={item.url} target="_blank" rel="noreferrer" className="license-name">
+                          {item.name}<ExternalLink aria-hidden="true" />
+                        </a>
+                        <span className="license-note">{item.note}</span>
+                        {item.license && <span className="license-tag">{item.license}</span>}
+                      </div>
+                      {item.notice && <div className="license-notice">{item.notice}</div>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+            <p className="hint">{gt('以上均为各自作者的开源项目，按其对应许可证使用；完整条款请以各项目仓库为准。')}</p>
           </div>
         </DialogContent>
       </Dialog>

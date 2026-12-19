@@ -334,6 +334,16 @@ textarea{resize:vertical}
 .font-check-title svg{width:14px;height:14px}
 .font-check-title .text-muted-foreground{font-weight:400}
 .font-check-error{color:#dc2626}.font-check-warn{color:#d97706}
+/* ===== 开源许可清单 ===== */
+.license-item{padding:5px 8px;border-radius:8px}
+.license-item:nth-child(odd){background:var(--muted)}
+.license-row{display:flex;align-items:center;gap:10px}
+.license-notice{margin:4px 0 1px;padding-left:2px;font-size:11px;color:var(--muted-foreground);border-left:2px solid var(--primary)}
+.license-name{display:inline-flex;align-items:center;gap:4px;flex:none;min-width:118px;font-weight:600;color:var(--foreground);text-decoration:none}
+.license-name:hover{color:var(--primary);text-decoration:underline}
+.license-name svg{width:11px;height:11px;opacity:.6}
+.license-note{flex:1;min-width:0;color:var(--muted-foreground)}
+.license-tag{flex:none;padding:1px 7px;border:1px solid var(--border);border-radius:999px;background:var(--background);font-size:11px;color:var(--muted-foreground);font-family:ui-monospace,monospace}
 
 /* ===== 页脚与辅助 ===== */
 .hint-btn{width:22px;height:22px}

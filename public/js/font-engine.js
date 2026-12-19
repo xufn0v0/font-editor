@@ -639,7 +639,13 @@
         else { nx /= nl; ny /= nl; }
         const dot = nx * n1x + ny * n1y;
         let move = Math.abs(dot) > 0.25 ? distance / dot : distance;
-        const limit = Math.abs(distance) * miterFactor;
+        let limit = Math.abs(distance) * miterFactor;
+        // 细笔画端头保护：尖角处 miter 位移会被放大到约 delta 的 1.4 倍甚至更高，
+        // 当该点相邻两条边较短（细笔画的端头/拐角），两端反向撑开会把短边膨胀数倍，
+        // 与邻近笔画穿插形成三角缺口与错位。因此按较短邻边限制 miter 位移上限，
+        // 保留一个 delta 比例的下限以维持正常加粗幅度（低字重时位移小，不受影响）。
+        const shortNeighbor = Math.min(al, bl);
+        if (shortNeighbor > 0) limit = Math.min(limit, Math.max(shortNeighbor, Math.abs(distance) * 0.55));
         move = engine.clamp(move, -limit, limit);
         disp[i] = { x: nx * move, y: ny * move };
       }
@@ -826,6 +832,30 @@
       }
       const miterFactor = opts.isColorLayer ? 1.0 : 1.65;
       for (const shape of shapes) if (shape.direction) engine.offsetContour(shape.contour, delta * shape.direction, miterFactor);
+
+      // 清理偏移后退化成点/线的轮廓：孔洞（内轮廓）在加粗时被收缩过头，塌成极小的闭合环，
+      // 光栅化时在笔画内部形成噪点/伪影。这类孔洞在视觉上本应消失（笔画合并），直接丢弃即可。
+      // 判定用「原始尺寸」与「偏移后尺寸」双重条件：字体本就存在的小装饰点（原始宽或高 <8）保留，
+      // 原本正常（宽高都 ≥8）却收缩到宽或高 ≤3 单位的才清理，避免误删字形细节。
+      const kept = [];
+      for (const shape of shapes) {
+        // shape.minX/maxX 等是偏移前包围盒（构造 shapes 时采集）
+        const origW = shape.maxX - shape.minX, origH = shape.maxY - shape.minY;
+        let nx1 = Infinity, ny1 = Infinity, nx2 = -Infinity, ny2 = -Infinity;
+        for (const p of shape.contour) {
+          if (p.x < nx1) nx1 = p.x; if (p.x > nx2) nx2 = p.x;
+          if (p.y < ny1) ny1 = p.y; if (p.y > ny2) ny2 = p.y;
+        }
+        const newW = nx2 - nx1, newH = ny2 - ny1;
+        // 原始是正常的轮廓（宽高都 ≥8），偏移后塌成极小环 → 丢弃
+        if (origW >= 8 && origH >= 8 && (newW <= 3 || newH <= 3)) continue;
+        kept.push(shape.contour);
+      }
+      if (kept.length !== g.contours.length) {
+        g.contours = kept;
+        engine.recalcGlyphBounds(g);
+      }
+
       let boldShiftX = Number(opts.boldShiftX) || 0;
       if (delta > 0 && !opts.isColorLayer && Number.isFinite(preBoldXMin) && preBoldXMin >= 0) {
         let postBoldXMin = Infinity;
@@ -895,7 +925,9 @@
         while (i < n && guard++ <= n + 2) {
           const cur = pts[i % n];
           if (cur.onCurve) {
-            if (i === n - 1) break; // 末点与起点重合，Z 负责闭合
+            // 仅当末点确实与起点重合时才跳过（cmdsToContours 通常已去掉重合末点，
+            // 若在此无条件 break 会丢掉轮廓最后一个真实顶点，导致孔洞缺边、渲染成黑块）
+            if (i === n - 1 && Math.abs(cur.x - pts[0].x) < 0.5 && Math.abs(cur.y - pts[0].y) < 0.5) break;
             out.push({ type: 'L', x: cur.x, y: cur.y });
             i++;
           } else {

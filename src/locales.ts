@@ -396,6 +396,34 @@ export const en: Record<string, string> = {
   '项目已保存': 'Project saved',
   '项目已载入': 'Project loaded',
   '项目文件格式错误': 'Invalid project file format',
+  // 开源许可与来源
+  '开源许可与来源': 'Open Source Licenses & Credits',
+  '字造由以下开源项目构建。感谢各项目作者与社区的努力。': 'ZiZao is built on the following open-source projects. Thanks to all their authors and communities.',
+  '字体引擎与图形': 'Font Engines & Graphics',
+  '解析与写入 OpenType / TrueType 字体': 'Parse and write OpenType / TrueType fonts',
+  '字形轮廓、cmap 与字体表编辑': 'Glyph outlines, cmap and font table editing',
+  '位图描摹转矢量路径': 'Bitmap tracing to vector paths',
+  '矢量图形运算与曲线处理': 'Vector shape operations and curve handling',
+  '多边形布尔与偏移运算': 'Polygon boolean and offset operations',
+  '字体转换工具链': 'Font Conversion Toolchain',
+  '浏览器内的离线 Python 运行时': 'Offline Python runtime inside the browser',
+  'WOFF/WOFF2、VF 与 TTC 字体转换': 'WOFF/WOFF2, VF and TTC font conversion',
+  'WOFF2 压缩所需的压缩算法': 'Compression algorithm required by WOFF2',
+  '界面与构建': 'UI & Build',
+  '界面渲染': 'UI rendering',
+  '无样式可访问组件': 'Unstyled accessible components',
+  '样式系统': 'Styling system',
+  '图标库': 'Icon library',
+  '通知提示': 'Toast notifications',
+  '开发与构建工具': 'Development and build tooling',
+  '类型化 JavaScript': 'Typed JavaScript',
+  '以上均为各自作者的开源项目，按其对应许可证使用；完整条款请以各项目仓库为准。': 'All the above are open-source projects by their respective authors and are used under their licenses; refer to each project repository for the full terms.',
+  // 本项目来源
+  '本项目': 'This Project',
+  '本项目的开源仓库，包含完整源码与构建说明': 'The open-source repository of this project, with full source and build instructions',
+  // V6 算法来源与署名
+  '算法致谢与来源': 'Algorithm Credits & Sources',
+  '加粗 / 剪细算法来源，作者无异；源码公开、个人免费、禁止倒卖': 'Source of the bold / thin algorithm by Wu Yi; open source, free for personal use, resale prohibited',
 }
 
 export const ja: Record<string, string> = {
@@ -782,6 +810,34 @@ export const ja: Record<string, string> = {
   '项目已保存': 'プロジェクトを保存しました',
   '项目已载入': 'プロジェクトを読み込みました',
   '项目文件格式错误': 'プロジェクトファイルの形式が正しくありません',
+  // 开源许可与来源
+  '开源许可与来源': 'オープンソースライセンスと出典',
+  '字造由以下开源项目构建。感谢各项目作者与社区的努力。': '字造は以下のオープンソースプロジェクトで構築されています。各プロジェクトの作者とコミュニティに感謝します。',
+  '字体引擎与图形': 'フォントエンジンとグラフィック',
+  '解析与写入 OpenType / TrueType 字体': 'OpenType / TrueType フォントの解析と書き出し',
+  '字形轮廓、cmap 与字体表编辑': 'グリフ輪郭、cmap、フォントテーブルの編集',
+  '位图描摹转矢量路径': 'ビットマップからベクターパスへのトレース',
+  '矢量图形运算与曲线处理': 'ベクター図形演算と曲線処理',
+  '多边形布尔与偏移运算': '多角形のブール演算とオフセット演算',
+  '字体转换工具链': 'フォント変換ツールチェーン',
+  '浏览器内的离线 Python 运行时': 'ブラウザ内で動作するオフライン Python ランタイム',
+  'WOFF/WOFF2、VF 与 TTC 字体转换': 'WOFF/WOFF2、VF、TTC フォントの変換',
+  'WOFF2 压缩所需的压缩算法': 'WOFF2 の圧縮に必要な圧縮アルゴリズム',
+  '界面与构建': 'UI とビルド',
+  '界面渲染': 'UI のレンダリング',
+  '无样式可访问组件': 'スタイルなしのアクセシブルコンポーネント',
+  '样式系统': 'スタイルシステム',
+  '图标库': 'アイコンライブラリ',
+  '通知提示': 'トースト通知',
+  '开发与构建工具': '開発・ビルドツール',
+  '类型化 JavaScript': '型付き JavaScript',
+  '以上均为各自作者的开源项目，按其对应许可证使用；完整条款请以各项目仓库为准。': '上記はいずれも各作者によるオープンソースプロジェクトで、それぞれのライセンスに基づき使用しています。完全な条項は各プロジェクトのリポジトリをご覧ください。',
+  // 本项目来源
+  '本项目': 'このプロジェクト',
+  '本项目的开源仓库，包含完整源码与构建说明': 'このプロジェクトのオープンソースリポジトリ。完全なソースコードとビルド手順を含みます',
+  // V6 算法来源与署名
+  '算法致谢与来源': 'アルゴリズムのクレジットと出典',
+  '加粗 / 剪细算法来源，作者无异；源码公开、个人免费、禁止倒卖': '太字／細字アルゴリズムの出典、作者・无异（ウーイー）。ソース公開、個人利用は無料、転売禁止',
 }
 
 export const dictionaries: Record<Exclude<Locale, 'zh'>, Record<string, string>> = { en, ja }
