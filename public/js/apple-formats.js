@@ -436,6 +436,10 @@ open('/clock-output.ttc', 'wb').write(data)
 
   /* VF：把编辑结果按 min/400/max 三档字重各导出一份母版，再由 fontTools varLib 编译连续轴 */
   async function makeVf(py, buildMaster, range, onNote) {
+    // wght 轴合法范围为 1–1000（CSS Fonts 4 / OpenType），clamp 兜底防止非法字重轴
+    const lo = Math.max(1, Math.min(400, Math.round(range.min)))
+    const hi = Math.min(1000, Math.max(400, Math.round(range.max)))
+    range = { min: lo, max: Math.max(hi, lo + 1) }
     const weights = [...new Set([range.min, 400, range.max])].sort((a, b) => a - b);
     const paths = [];
     for (let i = 0; i < weights.length; i++) {

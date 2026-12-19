@@ -516,7 +516,7 @@ export async function exportFont(options: ExportOptions, onProgress?: (value: nu
         buffer = await af.buildClockTTC(clockTtf, version, note)
         filename = base + ext; mime = 'font/collection'
       } else {
-        const range = options.vfRange || { min: 100, max: 900 }
+        const range = options.vfRange || { min: 300, max: 700 }
         buffer = await af.buildVF((weight: number) => engine().buildMasterAtWeight(weight), range, note)
         filename = base + ext; mime = 'font/ttf'
       }

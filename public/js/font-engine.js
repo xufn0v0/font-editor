@@ -48,10 +48,14 @@
         if (c.x2 !== undefined) { c.x2 *= sx; c.y2 *= sy; }
       });
 
-      // 加粗（轮廓膨胀）：统一使用 weightDelta，避免预览比导出粗一倍
+      // 加粗剪细：V6 逐点法线偏移，保留二次曲线控制点，预览与导出同一套算法
       if (p.weight !== 400 && Math.abs(p.weight - 400) > 10) {
         const delta = engine.weightDelta(p, upm);
-        cmds = engine.offsetPath(cmds, delta);
+        if (delta) {
+          const holder = { contours: engine.cmdsToContours(cmds), advanceWidth: base.advanceWidth };
+          engine.boldContours(holder, delta, {});
+          cmds = engine.contoursToCmds(holder.contours);
+        }
       }
 
       // 斜体（沿 y 轴倾斜，基线不动）
@@ -565,17 +569,10 @@
         if (g.advanceWidth) g.advanceWidth += dx;
         changed = true;
       }
-      // 加粗：Clipper 多边形 offset，外轮廓放大 / 孔洞收缩，布尔清理自相交
+      // 加粗剪细：V6 逐点法线偏移，直接改控制点保留曲线，逐轮廓判方向 + 防自交/反绕/左边界裁切
       if (Math.abs(p.weight - 400) > 10) {
         const delta = engine.weightDelta(p, upm);
-        if (delta && window.ClipperLib) {
-          const polys = g.contours.map(c => engine.contourToPoly(c)).filter(Boolean);
-          const out = engine.clipOffset(polys, delta);
-          if (out.length) {
-            g.contours = out.map(poly => poly.map(pt => ({ x: pt.x, y: pt.y, onCurve: true })));
-            changed = true;
-          }
-        }
+        if (delta && engine.boldContours(g, delta, {}).boldShiftX !== undefined) changed = true;
       }
       // 斜体：沿基线切变
       if (p.italic && p.italicAngle) {
@@ -606,12 +603,318 @@
       if (g.advanceWidth !== undefined) g.rightSideBearing = g.advanceWidth - x2;
     },
 
-    /* 二次贝塞尔轮廓的法向偏移：与预览共用 miter 限制算法，避免控制点平移造成扭曲 */
-    offsetContour(contour, delta) {
-      const pts = contour;
-      if (pts.length < 3) return;
-      const shifted = engine.offsetPolygon(pts, delta, 1);
-      pts.forEach((pt, i) => { pt.x = Math.round(shifted[i].x); pt.y = Math.round(shifted[i].y); });
+    /* ===== V6 加粗剪细算法（逐点法线偏移，保留 TrueType 二次曲线控制点） ===== */
+    clamp(v, min, max) { return Math.min(max, Math.max(min, v)); },
+
+    /* 按轮廓左法线偏移，直接改变笔画厚度；防短边/锐角翻转自交、孔洞反绕。
+       distance 符号由调用方按轮廓方向给出；onCurve 控制点与端点一起平移，曲线形状得以保留。 */
+    offsetContour(contour, distance, miterFactor = 1.65) {
+      if (!distance || contour.length < 3) return;
+      const src = contour.map(p => ({ x: p.x, y: p.y }));
+      const n = src.length;
+      let origArea = 0;
+      for (let i = 0; i < n; i++) {
+        const p = src[i], q = src[(i + 1) % n];
+        origArea += p.x * q.y - q.x * p.y;
+      }
+      const disp = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const p = src[i];
+        let prev = null, next = null, al = 0, bl = 0;
+        for (let step = 1; step < n; step++) {
+          const cand = src[(i - step + n) % n];
+          const len = Math.hypot(p.x - cand.x, p.y - cand.y);
+          if (len >= 0.5) { prev = cand; al = len; break; }
+        }
+        for (let step = 1; step < n; step++) {
+          const cand = src[(i + step) % n];
+          const len = Math.hypot(cand.x - p.x, cand.y - p.y);
+          if (len >= 0.5) { next = cand; bl = len; break; }
+        }
+        if (!prev || !next) { disp[i] = { x: 0, y: 0 }; continue; }
+        const ax = p.x - prev.x, ay = p.y - prev.y, bx = next.x - p.x, by = next.y - p.y;
+        const n1x = -ay / al, n1y = ax / al, n2x = -by / bl, n2y = bx / bl;
+        let nx = n1x + n2x, ny = n1y + n2y, nl = Math.hypot(nx, ny);
+        if (nl < 0.01) { nx = n1x; ny = n1y; }
+        else { nx /= nl; ny /= nl; }
+        const dot = nx * n1x + ny * n1y;
+        let move = Math.abs(dot) > 0.25 ? distance / dot : distance;
+        const limit = Math.abs(distance) * miterFactor;
+        move = engine.clamp(move, -limit, limit);
+        disp[i] = { x: nx * move, y: ny * move };
+      }
+      // 防折角自交：偏移后端点使该边缩短超过 95% 或反向时，仅对该边两端按比例收敛偏移
+      const scales = new Array(n).fill(1);
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          const odx = src[j].x - src[i].x, ody = src[j].y - src[i].y;
+          const l2 = odx * odx + ody * ody;
+          if (l2 < 1) continue;
+          const ddx = disp[j].x * scales[j] - disp[i].x * scales[i];
+          const ddy = disp[j].y * scales[j] - disp[i].y * scales[i];
+          const proj = (odx * ddx + ody * ddy) / l2;
+          if (proj < -0.95) {
+            const factor = engine.clamp(0.95 / (-proj), 0, 1);
+            scales[i] *= factor;
+            scales[j] *= factor;
+          }
+        }
+      }
+      // 内孔收缩过度导致轮廓整体反绕（面积变号）时，二分回退该轮廓偏移，防止穿透挖空笔画
+      let globalScale = 1;
+      const areaAt = (gs) => {
+        let a = 0;
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          const px = src[i].x + disp[i].x * scales[i] * gs, py = src[i].y + disp[i].y * scales[i] * gs;
+          const qx = src[j].x + disp[j].x * scales[j] * gs, qy = src[j].y + disp[j].y * scales[j] * gs;
+          a += px * qy - qx * py;
+        }
+        return a;
+      };
+      if (origArea !== 0 && areaAt(1) * origArea <= 0) {
+        let lo = 0, hi = 1;
+        for (let k = 0; k < 8; k++) {
+          const mid = (lo + hi) / 2;
+          if (areaAt(mid) * origArea > 0) lo = mid; else hi = mid;
+        }
+        globalScale = lo * 0.9;
+      }
+      for (let i = 0; i < n; i++) {
+        contour[i].x = Math.round(src[i].x + disp[i].x * scales[i] * globalScale);
+        contour[i].y = Math.round(src[i].y + disp[i].y * scales[i] * globalScale);
+      }
+    },
+
+    /* 采样轮廓各段真实中点（含二次曲线中点），用于区分真正嵌套的孔与跨过空白的横杠 */
+    contourSampleMidpoints(contour) {
+      const pts = [];
+      const n = contour.length;
+      if (!n) return pts;
+      const last = contour[n - 1], first = contour[0];
+      let cursor = first.onCurve ? first : last.onCurve ? last : { x: (last.x + first.x) / 2, y: (last.y + first.y) / 2 };
+      for (let i = 0; i < n; i++) {
+        const cur = contour[i], next = contour[(i + 1) % n];
+        if (cur.onCurve && next.onCurve) {
+          pts.push({ x: (cur.x + next.x) / 2, y: (cur.y + next.y) / 2 });
+          cursor = next;
+        } else if (!cur.onCurve) {
+          const end = next.onCurve ? next : { x: (cur.x + next.x) / 2, y: (cur.y + next.y) / 2 };
+          pts.push({
+            x: 0.25 * cursor.x + 0.5 * cur.x + 0.25 * end.x,
+            y: 0.25 * cursor.y + 0.5 * cur.y + 0.25 * end.y
+          });
+          cursor = end;
+        }
+      }
+      return pts;
+    },
+
+    /* 射线法判断点是否在真实二次曲线轮廓内（控制点不当顶点） */
+    contourContainsPoint(contour, point) {
+      const y = point.y + 1e-7;
+      let inside = false;
+      const crossLine = (a, b) => {
+        if ((a.y > y) !== (b.y > y) && point.x < a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) inside = !inside;
+      };
+      const last = contour[contour.length - 1], first = contour[0];
+      let cursor = first.onCurve ? first : last.onCurve ? last : { x: (last.x + first.x) / 2, y: (last.y + first.y) / 2 };
+      for (let i = 0; i < contour.length; i++) {
+        const cur = contour[i], next = contour[(i + 1) % contour.length];
+        if (cur.onCurve && next.onCurve) {
+          crossLine(cur, next); cursor = next;
+        } else if (!cur.onCurve) {
+          const end = next.onCurve ? next : { x: (cur.x + next.x) / 2, y: (cur.y + next.y) / 2 };
+          const a = cursor.y - 2 * cur.y + end.y, b = 2 * (cur.y - cursor.y), c = cursor.y - y;
+          const roots = Math.abs(a) < 1e-9 ? (b ? [-c / b] : []) : (() => {
+            const d = b * b - 4 * a * c;
+            return d > 0 ? [(-b - Math.sqrt(d)) / (2 * a), (-b + Math.sqrt(d)) / (2 * a)] : [];
+          })();
+          for (const t of roots) {
+            if (t < 0 || t >= 1) continue;
+            const m = 1 - t, x = m * m * cursor.x + 2 * m * t * cur.x + t * t * end.x;
+            if (point.x < x) inside = !inside;
+          }
+          cursor = end;
+        }
+      }
+      return inside;
+    },
+
+    /* 二次曲线轮廓的精确包围盒（含曲线极值点），用于嵌套判断 */
+    contoursGeomBox(contours) {
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      const add = (x, y) => { if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y; };
+      const bezT = (a, b, c) => { const d = a + c - 2 * b; return d === 0 ? 0.5 : Math.max(0, Math.min(1, (a - b) / d)); };
+      const bezAt = (a, b, c, t) => { const m = 1 - t; return m * m * a + 2 * m * t * b + t * t * c; };
+      for (const contour of contours) {
+        const l = contour.length;
+        if (!l) continue;
+        let cursorPoint;
+        for (let i = 0; i < l; i++) {
+          const curPoint = contour[i];
+          const prevPoint = i === 0 ? contour[l - 1] : contour[i - 1];
+          const nextPoint = i === l - 1 ? contour[0] : contour[i + 1];
+          if (i === 0) {
+            cursorPoint = curPoint.onCurve ? curPoint
+              : prevPoint.onCurve ? prevPoint
+              : { x: (prevPoint.x + curPoint.x) / 2, y: (prevPoint.y + curPoint.y) / 2 };
+          }
+          if (curPoint.onCurve && nextPoint.onCurve) {
+            add(curPoint.x, curPoint.y); add(nextPoint.x, nextPoint.y);
+            cursorPoint = nextPoint;
+          } else if (!curPoint.onCurve) {
+            const end = nextPoint.onCurve ? nextPoint : { x: (curPoint.x + nextPoint.x) / 2, y: (curPoint.y + nextPoint.y) / 2 };
+            const t1 = bezT(cursorPoint.x, curPoint.x, end.x), t2 = bezT(cursorPoint.y, curPoint.y, end.y);
+            add(bezAt(cursorPoint.x, curPoint.x, end.x, t1), bezAt(cursorPoint.y, curPoint.y, end.y, t1));
+            add(bezAt(cursorPoint.x, curPoint.x, end.x, t2), bezAt(cursorPoint.y, curPoint.y, end.y, t2));
+            add(end.x, end.y);
+            cursorPoint = end;
+          }
+        }
+      }
+      return { x1, y1, x2, y2 };
+    },
+
+    /* V6 加粗剪细主入口：直接改 g.contours（保留控制点），逐轮廓判方向后偏移，并防左边界裁切。
+       delta > 0 加粗、< 0 剪细；opts.isColorLayer 时收紧 miter、不做左边界平移。返回 { boldShiftX }。 */
+    boldContours(g, delta, opts) {
+      opts = opts || {};
+      if (!g || !g.contours || !g.contours.length || !delta) return { boldShiftX: 0 };
+      let preBoldXMin = Infinity;
+      for (const contour of g.contours) for (const p of contour) if (p.x < preBoldXMin) preBoldXMin = p.x;
+      const shapes = g.contours.map(contour => {
+        let area = 0;
+        for (let i = 0; i < contour.length; i++) {
+          const p = contour[i], q = contour[(i + 1) % contour.length];
+          area += p.x * q.y - q.x * p.y;
+        }
+        const box = engine.contoursGeomBox([contour]);
+        return { contour, area, minX: box.x1, maxX: box.x2, minY: box.y1, maxY: box.y2, mids: engine.contourSampleMidpoints(contour) };
+      });
+      for (const shape of shapes) {
+        if (!shape.area) continue;
+        const points = shape.contour;
+        const p = points.find(v => v.onCurve) || { x: (points[0].x + points[points.length - 1].x) / 2, y: (points[0].y + points[points.length - 1].y) / 2 };
+        let depth = 0;
+        for (const parent of shapes) {
+          if (parent === shape) continue;
+          const enclosed = parent.minX < shape.minX && parent.maxX > shape.maxX &&
+            parent.minY < shape.minY && parent.maxY > shape.maxY;
+          if (!enclosed) {
+            if (shape.area > 0 || parent.area * shape.area >= 0 || parent.minX >= shape.maxX || parent.maxX <= shape.minX ||
+                parent.minY >= shape.maxY || parent.maxY <= shape.minY) continue;
+            const onCurve = points.filter(v => v.onCurve);
+            if (!onCurve.length) continue;
+            const inside = onCurve.filter(v => engine.contourContainsPoint(parent.contour, v)).length;
+            if (inside * 2 < onCurve.length) {
+              const middle = onCurve.filter((v, i) => {
+                const next = onCurve[(i + 1) % onCurve.length];
+                return engine.contourContainsPoint(parent.contour, { x: (v.x + next.x) / 2, y: (v.y + next.y) / 2 });
+              }).length;
+              if (inside + middle <= onCurve.length) continue;
+            }
+          } else {
+            if (!engine.contourContainsPoint(parent.contour, p)) continue;
+            if (shape.mids.some(m => !engine.contourContainsPoint(parent.contour, m))) continue;
+            if (parent.area * shape.area > 0 && points.some(v => v.onCurve && !engine.contourContainsPoint(parent.contour, v))) continue;
+          }
+          depth++;
+        }
+        shape.direction = (shape.area > 0 ? -1 : 1) * (depth % 2 ? -1 : 1);
+      }
+      const miterFactor = opts.isColorLayer ? 1.0 : 1.65;
+      for (const shape of shapes) if (shape.direction) engine.offsetContour(shape.contour, delta * shape.direction, miterFactor);
+      let boldShiftX = Number(opts.boldShiftX) || 0;
+      if (delta > 0 && !opts.isColorLayer && Number.isFinite(preBoldXMin) && preBoldXMin >= 0) {
+        let postBoldXMin = Infinity;
+        for (const contour of g.contours) for (const p of contour) if (p.x < postBoldXMin) postBoldXMin = p.x;
+        if (Number.isFinite(postBoldXMin) && postBoldXMin < 0) boldShiftX = -postBoldXMin;
+      }
+      if (boldShiftX > 0) {
+        for (const contour of g.contours) for (const p of contour) p.x += boldShiftX;
+        if (g.advanceWidth) g.advanceWidth = Math.max(1, g.advanceWidth + boldShiftX);
+      }
+      return { boldShiftX };
+    },
+
+    /* opentype path commands → contours（保留 Q 的控制点为 offCurve；C 三次曲线采样降级为折线） */
+    cmdsToContours(cmds) {
+      const contours = [];
+      let cur = null;
+      (cmds || []).forEach(c => {
+        if (c.type === 'M') {
+          if (cur && cur.length) contours.push(cur);
+          cur = [{ x: c.x, y: c.y, onCurve: true }];
+        } else if (c.type === 'L') {
+          if (cur) cur.push({ x: c.x, y: c.y, onCurve: true });
+        } else if (c.type === 'Q') {
+          if (cur) {
+            cur.push({ x: c.x1, y: c.y1, onCurve: false });
+            cur.push({ x: c.x, y: c.y, onCurve: true });
+          }
+        } else if (c.type === 'C' && cur) {
+          const p0 = cur[cur.length - 1];
+          for (let j = 1; j <= 12; j++) {
+            const t = j / 12, u = 1 - t;
+            cur.push({
+              x: u * u * u * p0.x + 3 * u * u * t * c.x1 + 3 * u * t * t * c.x2 + t * t * t * c.x,
+              y: u * u * u * p0.y + 3 * u * u * t * c.y1 + 3 * u * t * t * c.y2 + t * t * t * c.y,
+              onCurve: true
+            });
+          }
+        } else if (c.type === 'Z') {
+          if (cur && cur.length) contours.push(cur);
+          cur = null;
+        }
+      });
+      if (cur && cur.length) contours.push(cur);
+      return contours.map(ct => {
+        while (ct.length > 1) {
+          const a = ct[0], b = ct[ct.length - 1];
+          if (Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && a.onCurve && b.onCurve) ct.pop();
+          else break;
+        }
+        return ct;
+      }).filter(ct => ct.length >= 2);
+    },
+
+    /* contours → opentype path commands（保留二次曲线：offCurve 控制点 + 隐含中点） */
+    contoursToCmds(contours) {
+      const out = [];
+      (contours || []).forEach(ct => {
+        if (!ct || ct.length < 2) return;
+        let s = ct.findIndex(p => p.onCurve);
+        if (s < 0) return;
+        const pts = ct.slice(s).concat(ct.slice(0, s));
+        out.push({ type: 'M', x: pts[0].x, y: pts[0].y });
+        let i = 1;
+        const n = pts.length;
+        let guard = 0;
+        while (i < n && guard++ <= n + 2) {
+          const cur = pts[i % n];
+          if (cur.onCurve) {
+            if (i === n - 1) break; // 末点与起点重合，Z 负责闭合
+            out.push({ type: 'L', x: cur.x, y: cur.y });
+            i++;
+          } else {
+            const next = pts[(i + 1) % n];
+            let end, step;
+            if (next && !next.onCurve) {
+              end = { x: (cur.x + next.x) / 2, y: (cur.y + next.y) / 2 };
+              step = 1;
+            } else {
+              end = (i + 1) < n ? next : pts[0];
+              step = 2;
+            }
+            out.push({ type: 'Q', x1: cur.x, y1: cur.y, x: end.x, y: end.y });
+            i += step;
+          }
+        }
+        out.push({ type: 'Z' });
+      });
+      return out;
     },
 
     /* 生成指定字重的静态母版（供 VF 编译）：临时改写引擎的 edits 镜像，编译完恢复。
@@ -762,7 +1065,11 @@
       });
       if (Math.abs(p.weight - 400) > 10) {
         const d = engine.weightDelta(p, upm);
-        if (d) out = engine.offsetPath(out, d);
+        if (d) {
+          const holder = { contours: engine.cmdsToContours(out), advanceWidth: 0 };
+          engine.boldContours(holder, d, {});
+          out = engine.contoursToCmds(holder.contours);
+        }
       }
       return out;
     },

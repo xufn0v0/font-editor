@@ -185,7 +185,7 @@
   box-shadow:0 12px 36px rgba(31,41,86,.18),0 2px 8px rgba(31,41,86,.10)
 }
 /* 系统窗口式标题栏：浅色、与内容同色系，右侧最小化/最大化/关闭 */
-.window-titlebar{display:flex;align-items:center;height:36px;flex:none;padding:0 6px 0 12px;cursor:grab;user-select:none;
+.window-titlebar{display:flex;align-items:center;height:36px;flex:none;padding:0 6px 0 12px;cursor:grab;user-select:none;touch-action:none;
   background:var(--muted);border-bottom:1px solid var(--border)}
 .window-titlebar:active{cursor:grabbing}
 .window-title{flex:1;font-size:12px;font-weight:600;color:var(--foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -199,16 +199,16 @@
 .window-control-close:hover{background:var(--destructive);color:var(--primary-foreground)}
 .float-body{flex:1;min-height:0;display:flex}
 .float-resize{
-  position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;z-index:10;
+  position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;z-index:10;touch-action:none;
   display:flex;align-items:center;justify-content:center;color:var(--muted-foreground);opacity:.55
 }
 .float-resize svg{width:14px;height:14px;transform:rotate(-45deg)}
 /* 左右边缘只改宽度，不改变高度；右下角仍可同时调整宽高 */
 /* 只保留右下角一个可见拖动图标；边缘热区保持透明，靠光标提示可拖拽。 */
-.float-resize-edge{position:absolute;top:36px;bottom:0;width:8px;z-index:9;cursor:ew-resize;background:transparent}
+.float-resize-edge{position:absolute;top:36px;bottom:0;width:8px;z-index:9;cursor:ew-resize;background:transparent;touch-action:none}
 .float-resize-left{left:0}
 .float-resize-right{right:0}
-.compare-stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#fff;cursor:ew-resize;user-select:none;width:100%}
+.compare-stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#fff;cursor:ew-resize;user-select:none;width:100%;touch-action:none}
 .compare-scroll{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain}
 .compare-canvas-wrap{position:relative;min-height:100%;width:100%}
 .compare-layer{display:flex;align-items:flex-start;justify-content:center;width:100%}

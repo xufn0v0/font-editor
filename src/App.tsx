@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -290,37 +290,53 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
     }
   }
 
-  const onDragDown = (e: ReactMouseEvent) => {
+  const onDragDown = (e: ReactPointerEvent) => {
     if ((e.target as HTMLElement).closest('button') || maximized) return
     const start = boxRef.current
     drag.current = { dx: e.clientX - start.x, dy: e.clientY - start.y, box: start }
-    const move = (ev: MouseEvent) => {
+    const move = (cx: number, cy: number) => {
       if (!drag.current) return
       const d = drag.current
       applyBox({
         ...d.box,
-        x: clamp(ev.clientX - d.dx, 0, window.innerWidth - d.box.w),
-        y: clamp(ev.clientY - d.dy, 0, window.innerHeight - 40),
+        x: clamp(cx - d.dx, 0, window.innerWidth - d.box.w),
+        y: clamp(cy - d.dy, 0, window.innerHeight - 40),
       })
+    }
+    const onPointerMove = (ev: PointerEvent) => move(ev.clientX, ev.clientY)
+    const onTouchMove = (ev: TouchEvent) => {
+      if (ev.touches.length) { ev.preventDefault(); move(ev.touches[0].clientX, ev.touches[0].clientY) }
+    }
+    const cancelPointer = () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointercancel', cancelPointer)
     }
     const up = () => {
       if (drag.current) commitBox(boxRef.current)
       drag.current = null
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancelPointer)
+      window.removeEventListener('touchend', up)
+      window.removeEventListener('touchcancel', up)
     }
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancelPointer)
+    window.addEventListener('touchend', up)
+    window.addEventListener('touchcancel', up)
   }
 
-  const onResizeDown = (e: ReactMouseEvent, edge: 'left' | 'right' | 'corner' = 'corner') => {
+  const onResizeDown = (e: ReactPointerEvent, edge: 'left' | 'right' | 'corner' = 'corner') => {
     e.stopPropagation()
     const start = boxRef.current
     resize.current = { x: e.clientX, y: e.clientY, left: start.x, top: start.y, w: start.w, h: start.h }
-    const move = (ev: MouseEvent) => {
+    const move = (cx: number, cy: number) => {
       if (!resize.current) return
       const r = resize.current
-      const dx = ev.clientX - r.x
+      const dx = cx - r.x
       const base = { x: r.left, y: r.top, w: r.w, h: r.h }
       if (edge === 'right') {
         applyBox({ ...base, w: clamp(r.w + dx, 320, window.innerWidth - r.left - 12) })
@@ -332,18 +348,34 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
         applyBox({
           ...base,
           w: clamp(r.w + dx, 320, window.innerWidth - r.left - 12),
-          h: clamp(r.h + ev.clientY - r.y, 200, window.innerHeight - r.top - 12),
+          h: clamp(r.h + cy - r.y, 200, window.innerHeight - r.top - 12),
         })
       }
+    }
+    const onPointerMove = (ev: PointerEvent) => move(ev.clientX, ev.clientY)
+    const onTouchMove = (ev: TouchEvent) => {
+      if (ev.touches.length) { ev.preventDefault(); move(ev.touches[0].clientX, ev.touches[0].clientY) }
+    }
+    const cancelPointer = () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointercancel', cancelPointer)
     }
     const up = () => {
       if (resize.current) commitBox(boxRef.current)
       resize.current = null
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancelPointer)
+      window.removeEventListener('touchend', up)
+      window.removeEventListener('touchcancel', up)
     }
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancelPointer)
+    window.addEventListener('touchend', up)
+    window.addEventListener('touchcancel', up)
   }
 
   const toggleMaximize = () => {
@@ -366,9 +398,9 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
         transform: `translate3d(${box.x}px, ${box.y}px, 0)`,
         width: box.w, height: open ? box.h : 36,
       }}>
-      <div className="window-titlebar" onMouseDown={onDragDown}>
+      <div className="window-titlebar" onPointerDown={onDragDown}>
         <span className="window-title">{title}</span>
-        <div className="window-controls" onMouseDown={e => e.stopPropagation()}>
+        <div className="window-controls" onPointerDown={e => e.stopPropagation()}>
           <Popover open={zoomOpen} onOpenChange={setZoomOpen}>
             <PopoverTrigger asChild>
               <button type="button" className="window-control window-control-zoom" aria-label={gt('预览缩放')}>
@@ -422,10 +454,10 @@ function FloatingPreview({ title, open, onOpenChange, onClose, onExportImage, zo
           {!maximized && (
             <>
               <span className="float-resize-edge float-resize-left" aria-label={gt('向左调整窗口宽度')}
-                onMouseDown={e => onResizeDown(e, 'left')} />
+                onPointerDown={e => onResizeDown(e, 'left')} />
               <span className="float-resize-edge float-resize-right" aria-label={gt('向右调整窗口宽度')}
-                onMouseDown={e => onResizeDown(e, 'right')} />
-              <span className="float-resize" aria-label={gt('调整窗口大小')} onMouseDown={e => onResizeDown(e, 'corner')}><GripVertical /></span>
+                onPointerDown={e => onResizeDown(e, 'right')} />
+              <span className="float-resize" aria-label={gt('调整窗口大小')} onPointerDown={e => onResizeDown(e, 'corner')}><GripVertical /></span>
             </>
           )}
         </>
@@ -743,8 +775,8 @@ export default function App() {
   const [clockVersion, setClockVersion] = useState<'ios15' | 'ios16'>('ios16')
   const [exportName, setExportName] = useState('')
   const [exportNameEdited, setExportNameEdited] = useState(false)
-  const [vfMin, setVfMin] = useState(100)
-  const [vfMax, setVfMax] = useState(900)
+  const [vfMin, setVfMin] = useState(300)
+  const [vfMax, setVfMax] = useState(700)
   const [exportNote, setExportNote] = useState('')
 
   const specificCp = cpOf(specificChar)
@@ -821,21 +853,40 @@ export default function App() {
     toast(state.notice.text, { description: gt('字造 · 本地处理') })
   }, [state.notice, state.notifyOn])
 
-  const startCompareDrag = (e: ReactMouseEvent) => {
+  const startCompareDrag = (e: ReactPointerEvent) => {
     if ((e.target as HTMLElement).closest('button')) return
     const stage = e.currentTarget as HTMLElement
-    const move = (ev: MouseEvent) => {
+    const update = (clientX: number) => {
       const r = stage.getBoundingClientRect()
-      const pct = ((ev.clientX - r.left) / r.width) * 100
+      const pct = ((clientX - r.left) / r.width) * 100
       setComparePos(Math.min(100, Math.max(0, pct)))
     }
-    const up = () => {
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
+    const onPointerMove = (ev: PointerEvent) => update(ev.clientX)
+    // 触摸端除 pointermove 外再监听 touchmove：部分移动浏览器会在手势识别后发 pointercancel，
+    // 此时 pointer 链路结束但 touchmove 仍持续，用它继续跟随手指，避免拖到一半卡住。
+    const onTouchMove = (ev: TouchEvent) => {
+      if (ev.touches.length) { ev.preventDefault(); update(ev.touches[0].clientX) }
     }
-    move(e.nativeEvent)
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
+    // pointercancel 只摘掉 pointer 链路，保留 touchmove 让触摸继续跟随；真正结束由 pointerup/touchend 触发。
+    const cancelPointer = () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointercancel', cancelPointer)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancelPointer)
+      window.removeEventListener('touchend', up)
+      window.removeEventListener('touchcancel', up)
+    }
+    update(e.clientX)
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancelPointer)
+    window.addEventListener('touchend', up)
+    window.addEventListener('touchcancel', up)
   }
 
   const undo = () => {
@@ -913,8 +964,8 @@ export default function App() {
     if (exporting) return
     const format = exportFormat
     if (format === 'vf' && (!Number.isInteger(vfMin) || !Number.isInteger(vfMax) ||
-        vfMin < 100 || vfMin > 400 || vfMax < 400 || vfMax > 2000 || vfMin >= vfMax)) {
-      store.toast(gt('端点范围需满足 100 ≤ 最细 ≤ 400 ≤ 最粗 ≤ 2000，且最细小于最粗'))
+        vfMin < 100 || vfMin > 400 || vfMax < 400 || vfMax > 1000 || vfMin >= vfMax)) {
+      store.toast(gt('端点范围需满足 100 ≤ 最细 ≤ 400 ≤ 最粗 ≤ 1000，且最细小于最粗'))
       return
     }
     setExporting(true)
@@ -1145,7 +1196,7 @@ export default function App() {
               onExportImage={() => { void exportPreviewImage(comparePos) }}
               zoomValue={state.previews.mod}
               onZoomChange={v => { store.setZoom('orig', v); store.setZoom('mod', v) }}>
-              <div ref={compareStageRef} className="compare-stage" onMouseDown={startCompareDrag}>
+              <div ref={compareStageRef} className="compare-stage" onPointerDown={startCompareDrag}>
                 <div className="compare-scroll">
                   <div className="compare-canvas-wrap">
                     <div className="compare-layer">
@@ -1538,8 +1589,8 @@ export default function App() {
                   <Input className="h-8 mt-1" type="number" min={100} max={400} value={vfMin}
                     onChange={e => setVfMin(Number(e.target.value))} />
                 </label>
-                <label className="block text-xs">{gt('最粗端（400–2000）')}
-                  <Input className="h-8 mt-1" type="number" min={400} max={2000} value={vfMax}
+                <label className="block text-xs">{gt('最粗端（400–1000）')}
+                  <Input className="h-8 mt-1" type="number" min={400} max={1000} value={vfMax}
                     onChange={e => setVfMax(Number(e.target.value))} />
                 </label>
               </div>
