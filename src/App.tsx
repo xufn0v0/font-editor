@@ -23,10 +23,10 @@ import { Slider } from '@/components/ui/slider'
 import { Toaster, toast } from '@/components/ui/sonner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
-  AlignCenter, ArrowLeftRight, ArrowRight, Blend, Check, CircleHelp, Download, Droplets,
-  Ellipsis, Eraser, ExternalLink, FileDown, FolderOpen, GripVertical, ImageDown, ImagePlus, Library, List, LoaderCircle,
+  AlignCenter, ArrowLeftRight, ArrowRight, Blend, Boxes, Check, CircleHelp, Download, Droplets,
+  Ellipsis, Eraser, ExternalLink, FileDown, FolderOpen, GripVertical, Heart, ImageDown, ImagePlus, Info, Library, List, LoaderCircle,
   Maximize2, Minimize2, Minus, Monitor, Moon, Package, PackageOpen, Palette, PenLine, Pencil, Plus, RefreshCw, Replace, Save,
-  Languages, Redo2, Scale, ScanSearch, Search, SlidersHorizontal, Smartphone, Sun, Trash2, Type, Undo2, Upload, WandSparkles, X, ZoomIn,
+  Languages, Redo2, Scale, ScanSearch, Search, SlidersHorizontal, Smartphone, Sparkles, Sun, Trash2, Type, Undo2, Upload, WandSparkles, Workflow, Wrench, X, ZoomIn,
 } from 'lucide-react'
 import GlassFields from '@/GlassFields'
 import GlyphEditorDialog from '@/components/GlyphEditorDialog'
@@ -62,31 +62,32 @@ function getExportFormats(isVF: boolean): { value: ExportFormat; label: string; 
 type SymbolMode = { kind: 'create' } | { kind: 'assign'; ids: string[] } | null
 
 /** 开源依赖清单：名称与许可证为固定标识，分组/用途说明在渲染时翻译。notice 为必须保留的署名声明。 */
-type LicenseItem = { name: string; license?: string; url: string; note: string; notice?: string }
-function getLicenseGroups(): { title: string; items: LicenseItem[] }[] {
+type LicenseItem = { name: string; license?: string; url: string; note: string; notice?: string; tone?: 'accent' | 'warm' }
+type LicenseGroup = { title: string; icon: ReactNode; tone?: 'accent' | 'warm'; items: LicenseItem[] }
+function getLicenseGroups(): LicenseGroup[] {
   return [
     {
-      title: gt('本项目'),
+      title: gt('本项目'), icon: <Sparkles />, tone: 'accent',
       items: [
         {
           name: '字造 font-editor', url: 'https://github.com/xufn0v0/font-editor',
-          note: gt('本项目的开源仓库，包含完整源码与构建说明'),
+          note: gt('本项目的开源仓库，包含完整源码与构建说明'), tone: 'accent',
         },
       ],
     },
     {
-      title: gt('算法致谢与来源'),
+      title: gt('算法致谢与来源'), icon: <Heart />, tone: 'warm',
       items: [
         {
           name: '字体工坊 V6', license: 'PolyForm NC 1.0.0', url: 'https://github.com/satakeaya63-source/font-editor',
-          note: gt('加粗 / 剪细算法来源，作者无异；源码公开、个人免费、禁止倒卖'),
+          note: gt('加粗 / 剪细算法来源，作者无异；源码公开、个人免费、禁止倒卖'), tone: 'warm',
           // Required Notice 按 V6 许可要求原样保留，不随界面语言翻译。
           notice: 'Required Notice: Copyright 无异（小红书号 49686051226）',
         },
       ],
     },
     {
-      title: gt('字体引擎与图形'),
+      title: gt('字体引擎与图形'), icon: <Boxes />,
       items: [
         { name: 'opentype.js', license: 'MIT', url: 'https://github.com/opentypejs/opentype.js', note: gt('解析与写入 OpenType / TrueType 字体') },
         { name: 'fonteditor-core', license: 'MIT', url: 'https://github.com/editor-buddy/fonteditor-core', note: gt('字形轮廓、cmap 与字体表编辑') },
@@ -96,7 +97,7 @@ function getLicenseGroups(): { title: string; items: LicenseItem[] }[] {
       ],
     },
     {
-      title: gt('字体转换工具链'),
+      title: gt('字体转换工具链'), icon: <Workflow />,
       items: [
         { name: 'Pyodide', license: 'MPL-2.0', url: 'https://github.com/pyodide/pyodide', note: gt('浏览器内的离线 Python 运行时') },
         { name: 'fontTools', license: 'MIT', url: 'https://github.com/fonttools/fonttools', note: gt('WOFF/WOFF2、VF 与 TTC 字体转换') },
@@ -104,7 +105,7 @@ function getLicenseGroups(): { title: string; items: LicenseItem[] }[] {
       ],
     },
     {
-      title: gt('界面与构建'),
+      title: gt('界面与构建'), icon: <Wrench />,
       items: [
         { name: 'React', license: 'MIT', url: 'https://github.com/facebook/react', note: gt('界面渲染') },
         { name: 'Radix UI', license: 'MIT', url: 'https://github.com/radix-ui/primitives', note: gt('无样式可访问组件') },
@@ -1166,18 +1167,18 @@ export default function App() {
                   </TooltipTrigger>
                   <TooltipContent>{gt('更多')}</TooltipContent>
                 </Tooltip>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={downloadProject}><Package />{gt('保存项目')}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => projectFileRef.current?.click()}><PackageOpen />{gt('打开项目')}</DropdownMenuItem>
+                <DropdownMenuContent align="end" className="more-menu w-52">
+                  <DropdownMenuItem onSelect={downloadProject}><span className="more-menu-icon"><Package /></span>{gt('保存项目')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => projectFileRef.current?.click()}><span className="more-menu-icon"><PackageOpen /></span>{gt('打开项目')}</DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={downloadConfig}><Save />{gt('保存配置')}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => configFileRef.current?.click()}><FolderOpen />{gt('载入配置')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={downloadConfig}><span className="more-menu-icon"><Save /></span>{gt('保存配置')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => configFileRef.current?.click()}><span className="more-menu-icon"><FolderOpen /></span>{gt('载入配置')}</DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => setSearchOpen(true)}><Search />{gt('字符速查')}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => { setGlyphCompareChar(''); setGlyphCompareOpen(true) }}><ScanSearch />{gt('单字形放大对比')}</DropdownMenuItem>
-                  {isVF && <DropdownMenuItem onSelect={() => setVfEditorOpen(true)}><SlidersHorizontal />{gt('可变字体轴向编辑')}</DropdownMenuItem>}
+                  <DropdownMenuItem onSelect={() => setSearchOpen(true)}><span className="more-menu-icon"><Search /></span>{gt('字符速查')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => { setGlyphCompareChar(''); setGlyphCompareOpen(true) }}><span className="more-menu-icon"><ScanSearch /></span>{gt('单字形放大对比')}</DropdownMenuItem>
+                  {isVF && <DropdownMenuItem onSelect={() => setVfEditorOpen(true)}><span className="more-menu-icon"><SlidersHorizontal /></span>{gt('可变字体轴向编辑')}</DropdownMenuItem>}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => setLicensesOpen(true)}><Scale />{gt('开源许可与来源')}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setLicensesOpen(true)}><span className="more-menu-icon"><Scale /></span>{gt('开源许可与来源')}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               </div>
@@ -1569,32 +1570,36 @@ export default function App() {
       </Dialog>
 
       <Dialog open={licensesOpen} onOpenChange={setLicensesOpen}>
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="sm:max-w-2xl license-dialog">
           <DialogHeader>
-            <DialogTitle>{gt('开源许可与来源')}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2"><Scale className="license-title-icon" />{gt('开源许可与来源')}</DialogTitle>
             <DialogDescription>{gt('字造由以下开源项目构建。感谢各项目作者与社区的努力。')}</DialogDescription>
           </DialogHeader>
-          <div className="mt-2 max-h-[60vh] space-y-5 overflow-y-auto pr-1 text-[13px] leading-relaxed">
+          <div className="license-scroll mt-2 max-h-[60vh] space-y-5 overflow-y-auto pr-1 text-[13px] leading-relaxed">
             {getLicenseGroups().map(group => (
-              <section key={group.title}>
-                <h3 className="mb-2 font-semibold">{group.title}</h3>
+              <section key={group.title} className={`license-group${group.tone ? ` license-group-${group.tone}` : ''}`}>
+                <h3 className="license-group-title">
+                  <span className="license-group-icon">{group.icon}</span>
+                  {group.title}
+                  <span className="license-group-count">{group.items.length}</span>
+                </h3>
                 <ul className="space-y-1.5">
                   {group.items.map(item => (
-                    <li key={item.name} className="license-item">
+                    <li key={item.name} className={`license-item${item.tone ? ` license-item-${item.tone}` : ''}`}>
                       <div className="license-row">
                         <a href={item.url} target="_blank" rel="noreferrer" className="license-name">
                           {item.name}<ExternalLink aria-hidden="true" />
                         </a>
                         <span className="license-note">{item.note}</span>
-                        {item.license && <span className="license-tag">{item.license}</span>}
+                        {item.license && <span className={`license-tag${item.tone ? ` license-tag-${item.tone}` : ''}`}>{item.license}</span>}
                       </div>
-                      {item.notice && <div className="license-notice">{item.notice}</div>}
+                      {item.notice && <div className="license-notice"><Info aria-hidden="true" />{item.notice}</div>}
                     </li>
                   ))}
                 </ul>
               </section>
             ))}
-            <p className="hint">{gt('以上均为各自作者的开源项目，按其对应许可证使用；完整条款请以各项目仓库为准。')}</p>
+            <p className="license-footer"><Info aria-hidden="true" />{gt('以上均为各自作者的开源项目，按其对应许可证使用；完整条款请以各项目仓库为准。')}</p>
           </div>
         </DialogContent>
       </Dialog>
