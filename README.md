@@ -19,7 +19,7 @@
 | **项目文件 / Project** | 「保存项目」导出 `.zizao.json`（含字体与全部编辑、偏好），「打开项目」一键完整恢复；编辑配置也可单独存为 JSON。<br>Save a `.zizao.json` project (font + all edits + preferences) and restore it in one step; editing config can also be saved as JSON separately. |
 | **字体度量与批量 / Metrics & Batch** | 编辑字体度量（ascender / descender 等）；按字符或批量对多个字符同时应用调整；导入可变字体后可编辑轴向端点。<br>Edit font metrics (ascender / descender, etc.), apply adjustments to many characters at once, and edit axis endpoints when a variable font is loaded. |
 | **快捷键 / Shortcuts** | 撤销 / 重做、导入 / 导出、保存配置、切换模块、打开帮助等，详见应用内「帮助」。<br>Undo / redo, import / export, save config, switch modules and open help; see the in-app **Help** dialog. |
-| **配置 / Config** | 编辑配置可保存为 JSON 并再次载入；主题、背景、语言等偏好本地持久化。<br>Save/load editing config as JSON; theme, background and language preferences persist locally. |
+| **配置 / Config** | 编辑配置可保存为 JSON 并再次载入；「字体调整 → 重置调整参数」一键清空该面板的参数（含全局/指定字符调整、排除、度量；不影响修符与替换，支持撤销）；主题、背景、语言等偏好本地持久化。<br>Save/load editing config as JSON; **Reset Adjust Parameters** in the Font Adjust panel clears that panel's parameters (global/per-character adjustments, exclusions, metrics; glyph repair and replacement unaffected, undoable); theme, background and language preferences persist locally. |
 | **三语界面 / i18n** | 简体中文 / English / 日本語，默认跟随系统语言（中文兜底），可在顶栏切换。<br>Simplified Chinese / English / Japanese, follows system language by default (Chinese fallback), switchable in the top bar. |
 
 ## 快速上手 / Quick Start

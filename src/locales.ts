@@ -418,6 +418,14 @@ export const en: Record<string, string> = {
   '开发与构建工具': 'Development and build tooling',
   '类型化 JavaScript': 'Typed JavaScript',
   '以上均为各自作者的开源项目，按其对应许可证使用；完整条款请以各项目仓库为准。': 'All the above are open-source projects by their respective authors and are used under their licenses; refer to each project repository for the full terms.',
+  // 一键重置调整参数
+  '想清空「字体调整」面板的全部参数，可点面板中的「重置调整参数」按钮；修符、替换与互换不受影响，并支持撤销恢复。': 'To clear all parameters in the Font Adjust panel, click the Reset Adjust Parameters button in the panel. Glyph repair, replacement and swaps are unaffected, and the action can be undone.',
+  '重置调整参数': 'Reset Adjust Parameters',
+  '将清空「字体调整」面板的全部参数，恢复到初始状态。': 'Clear all parameters in the Font Adjust panel and return to their initial state.',
+  '清空：全局与指定字符调整、排除字符、批量标记、字体度量': 'Cleared: global and per-character adjustments, excluded characters, batch targets, and font metrics',
+  '保留：修符、字体替换与互换、可变字体轴向值、已导入字体与界面偏好；本次操作可撤销': 'Kept: glyph repairs, font replacement and swaps, variable font axis values, imported font and UI preferences; this action can be undone',
+  '确认重置': 'Confirm Reset',
+  '已重置调整参数，可用撤销恢复': 'Adjust parameters reset; use Undo to restore',
   // 本项目来源
   '本项目': 'This Project',
   '本项目的开源仓库，包含完整源码与构建说明': 'The open-source repository of this project, with full source and build instructions',
@@ -832,6 +840,14 @@ export const ja: Record<string, string> = {
   '开发与构建工具': '開発・ビルドツール',
   '类型化 JavaScript': '型付き JavaScript',
   '以上均为各自作者的开源项目，按其对应许可证使用；完整条款请以各项目仓库为准。': '上記はいずれも各作者によるオープンソースプロジェクトで、それぞれのライセンスに基づき使用しています。完全な条項は各プロジェクトのリポジトリをご覧ください。',
+  // 一键重置调整参数
+  '想清空「字体调整」面板的全部参数，可点面板中的「重置调整参数」按钮；修符、替换与互换不受影响，并支持撤销恢复。': '「フォント調整」パネルのパラメータをすべてクリアするには、パネル内の「調整パラメータをリセット」ボタンを押します。修復グリフ・置換・入れ替えは影響を受けず、元に戻すで復元できます。',
+  '重置调整参数': '調整パラメータをリセット',
+  '将清空「字体调整」面板的全部参数，恢复到初始状态。': '「フォント調整」パネルのすべてのパラメータをクリアし、初期状態に戻します。',
+  '清空：全局与指定字符调整、排除字符、批量标记、字体度量': 'クリア対象：全体／指定文字の調整、除外文字、一括対象、フォントメトリクス',
+  '保留：修符、字体替换与互换、可变字体轴向值、已导入字体与界面偏好；本次操作可撤销': '保持対象：修復グリフ、フォント置換・入れ替え、可変フォント軸値、読み込み済みフォントと表示設定。この操作は元に戻せます',
+  '确认重置': 'リセットを確認',
+  '已重置调整参数，可用撤销恢复': '調整パラメータをリセットしました。元に戻すで復元できます',
   // 本项目来源
   '本项目': 'このプロジェクト',
   '本项目的开源仓库，包含完整源码与构建说明': 'このプロジェクトのオープンソースリポジトリ。完全なソースコードとビルド手順を含みます',

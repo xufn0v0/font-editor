@@ -175,6 +175,17 @@
 }
 .more-menu [data-slot=dropdown-menu-separator]{margin:5px 4px;opacity:.7}
 
+/* ===== 字体调整面板工具栏 ===== */
+.adjust-toolbar{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.adjust-toolbar .hint{margin-bottom:0}
+.adjust-reset-btn{color:var(--primary);border-color:color-mix(in srgb,var(--primary) 32%,var(--border))}
+.adjust-reset-btn:hover{background:color-mix(in srgb,var(--primary) 10%,transparent)}
+
+/* ===== 重置参数确认弹窗 ===== */
+.reset-title-icon{width:18px;height:18px;color:var(--primary)}
+.reset-list li{display:flex;align-items:flex-start;gap:7px;padding:7px 9px;border-radius:8px;background:color-mix(in srgb,var(--muted) 70%,transparent)}
+.reset-list li > svg{width:14px;height:14px;flex:none;margin-top:2px;color:var(--primary)}
+
 /* ===== 状态栏 ===== */
 .statusbar{display:flex;flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:14px;overflow:visible}
 .status-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}

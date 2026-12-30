@@ -688,6 +688,15 @@ class EditorStore {
     return true
   }
 
+  /** 一键重置「字体调整」面板参数（全局/指定字符调整、排除、批量、字体度量）；不影响修符、替换与互换、VF 轴值，且可撤销。 */
+  resetAdjustParams() {
+    this.commit(() => ({
+      edits: { global: {}, specific: {} },
+      metrics: { ascender: null, descender: null, lineGap: null },
+      status: '调整参数已重置',
+    }), { history: true, persist: true })
+  }
+
   loadConfig(config: Config) {
     this.commit(prev => ({
       edits: config.edits ?? prev.edits,

@@ -25,8 +25,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import {
   AlignCenter, ArrowLeftRight, ArrowRight, Blend, Boxes, Check, CircleHelp, Download, Droplets,
   Ellipsis, Eraser, ExternalLink, FileDown, FolderOpen, GripVertical, Heart, ImageDown, ImagePlus, Info, Library, List, LoaderCircle,
-  Maximize2, Minimize2, Minus, Monitor, Moon, Package, PackageOpen, Palette, PenLine, Pencil, Plus, RefreshCw, Replace, Save,
-  Languages, Redo2, Scale, ScanSearch, Search, SlidersHorizontal, Smartphone, Sparkles, Sun, Trash2, Type, Undo2, Upload, WandSparkles, Workflow, Wrench, X, ZoomIn,
+  Maximize2, Minimize2, Minus, Monitor, Moon, Package, PackageOpen, Palette, PenLine, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save,
+  Languages, Redo2, Scale, ScanSearch, Search, SlidersHorizontal, Smartphone, Sparkles, Sun, Trash2, TriangleAlert, Type, Undo2, Upload, WandSparkles, Workflow, Wrench, X, ZoomIn,
 } from 'lucide-react'
 import GlassFields from '@/GlassFields'
 import GlyphEditorDialog from '@/components/GlyphEditorDialog'
@@ -805,6 +805,7 @@ export default function App() {
   const compareStageRef = useRef<HTMLDivElement | null>(null)
   const [comparePos, setComparePos] = useState(50)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
   const [licensesOpen, setLicensesOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [glyphCompareOpen, setGlyphCompareOpen] = useState(false)
@@ -1321,8 +1322,13 @@ export default function App() {
             {!state.originalFont && <FontEmptyState onPick={() => fontFileRef.current?.click()} />}
             <div className={state.originalFont ? 'workspace-panels' : 'workspace-panels hidden'}>
             <section className={'panel' + (mainTab === 'adjust' ? ' active' : '')} id="panel-adjust">
-              <div className={'sub-panel' + (adjustTab === 'global' ? ' active' : '')} id="sub-global">
+              <div className="adjust-toolbar">
                 <p className="hint">{gt('未改动的项保持字体原样；只有你调整过的项才会写入导出文件。')}</p>
+                <Button type="button" variant="outline" size="sm" className="adjust-reset-btn" onClick={() => setResetOpen(true)}>
+                  <RotateCcw />{gt('重置调整参数')}
+                </Button>
+              </div>
+              <div className={'sub-panel' + (adjustTab === 'global' ? ' active' : '')} id="sub-global">
                 <div className="metrics-row">
                   <span className="field-label">{gt('字体度量')}</span>
                   <label className="metric-field">{gt('上伸')}
@@ -1547,6 +1553,7 @@ export default function App() {
                 <li>{gt('配置可保存为 JSON 后再次载入，方便复用或接着编辑；如需连字体一起归档，用“保存项目”导出 .zizao.json（含字体与全部编辑、偏好），再用“打开项目”完整恢复。')}</li>
                 <li>{gt('对比窗的缩放对原字体与修改后同步生效；预览文字、缩放和「显示边界」只影响查看，不会写进字体文件。')}</li>
                 <li>{gt('顶栏图标可切换语言、配色（浅色 / 深色 / 跟随系统）、页面背景与更多工具；状态栏可编辑字体名称、设置预览文字、显示边界、撤销/重做、刷新预览、开关通知与预览窗口。')}</li>
+                <li>{gt('想清空「字体调整」面板的全部参数，可点面板中的「重置调整参数」按钮；修符、替换与互换不受影响，并支持撤销恢复。')}</li>
                 <li>{gt('语言、主题、背景、预览文字、显示边界 / 通知 / 预览窗口开关，以及浮动窗的位置、尺寸和透明度会保存在本机浏览器，刷新后保持；清除浏览器数据会重置。')}</li>
               </ul>
             </section>
@@ -1566,6 +1573,27 @@ export default function App() {
               <p className="hint mt-2">{gt('在输入框内输入时，撤销/重做与部分快捷键不会触发，以免影响编辑文字。')}</p>
             </section>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={resetOpen} onOpenChange={setResetOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><RotateCcw className="reset-title-icon" />{gt('重置调整参数')}</DialogTitle>
+            <DialogDescription>{gt('将清空「字体调整」面板的全部参数，恢复到初始状态。')}</DialogDescription>
+          </DialogHeader>
+          <ul className="reset-list mt-2 space-y-1.5 text-[13px] text-muted-foreground">
+            <li><TriangleAlert aria-hidden="true" />{gt('清空：全局与指定字符调整、排除字符、批量标记、字体度量')}</li>
+            <li><Info aria-hidden="true" />{gt('保留：修符、字体替换与互换、可变字体轴向值、已导入字体与界面偏好；本次操作可撤销')}</li>
+          </ul>
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="outline" size="sm" onClick={() => setResetOpen(false)}><X />{gt('取消')}</Button>
+            <Button type="button" size="sm" onClick={() => {
+              store.resetAdjustParams()
+              setResetOpen(false)
+              store.toast(gt('已重置调整参数，可用撤销恢复'))
+            }}><RotateCcw />{gt('确认重置')}</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
